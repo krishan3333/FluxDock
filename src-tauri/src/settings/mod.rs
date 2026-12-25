@@ -1,0 +1,134 @@
+//! Preferences, stored as readable JSON in the user's roaming profile.
+
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+use serde::{Deserialize, Serialize};
+
+use crate::applications::AppIdentity;
+
+/// The preferences the user can change from the dock's own menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DockPreferences {
+    pub always_on_top: bool,
+    pub magnification: bool,
+    /// The last duration chosen for the focus timer.
+    pub timer_minutes: u32,
+}
+
+impl Default for DockPreferences {
+    fn default() -> Self {
+        Self {
+            always_on_top: true,
+            magnification: true,
+            timer_minutes: 25,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Preferences {
+    pub dock: DockPreferences,
+    /// `None` until the first run has chosen the initial pins.
+    pub pinned: Option<Vec<AppIdentity>>,
+}
+
+pub struct PreferenceStore {
+    path: PathBuf,
+}
+
+impl PreferenceStore {
+    pub fn new(directory: &Path) -> Self {
+        Self {
+            path: directory.join("preferences.json"),
+        }
+    }
+
+    /// Never fails: an unreadable file is set aside and defaults are used, so a
+    /// damaged file cannot stop the dock from starting.
+    pub fn load(&self) -> Preferences {
+        let text = match fs::read_to_string(&self.path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Preferences::default(),
+            Err(error) => {
+                log::error!("Could not read preferences: {error}");
+                return Preferences::default();
+            }
+        };
+        serde_json::from_str(&text).unwrap_or_else(|error| {
+            log::error!("Preferences are damaged and were set aside: {error}");
+            if let Err(error) = fs::rename(&self.path, self.path.with_extension("damaged.json")) {
+                log::error!("Could not set preferences aside: {error}");
+            }
+            Preferences::default()
+        })
+    }
+
+    /// Writes to a temporary file first so a crash cannot truncate the original.
+    pub fn save(&self, preferences: &Preferences) -> io::Result<()> {
+        if let Some(directory) = self.path.parent() {
+            fs::create_dir_all(directory)?;
+        }
+        let temporary = self.path.with_extension("tmp");
+        fs::write(&temporary, serde_json::to_vec_pretty(preferences)?)?;
+        fs::rename(&temporary, &self.path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::applications::LaunchTarget;
+
+    fn store(name: &str) -> (PathBuf, PreferenceStore) {
+        let directory =
+            std::env::temp_dir().join(format!("fluxdock-test-{}-{name}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let store = PreferenceStore::new(&directory);
+        (directory, store)
+    }
+
+    #[test]
+    fn round_trips_and_defaults_when_missing() {
+        let (directory, store) = store("round-trip");
+        assert_eq!(store.load(), Preferences::default());
+        let preferences = Preferences {
+            dock: DockPreferences {
+                always_on_top: false,
+                magnification: true,
+                timer_minutes: 40,
+            },
+            pinned: Some(vec![AppIdentity {
+                id: "exe:c:\\é.exe".into(),
+                name: "É".into(),
+                target: LaunchTarget::Executable("C:\\É.exe".into()),
+            }]),
+        };
+        store.save(&preferences).unwrap();
+        store.save(&preferences).unwrap();
+        assert_eq!(store.load(), preferences);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn damaged_file_is_kept_aside() {
+        let (directory, store) = store("damaged");
+        fs::write(directory.join("preferences.json"), "{ not json").unwrap();
+        assert_eq!(store.load(), Preferences::default());
+        assert!(directory.join("preferences.damaged.json").exists());
+        assert!(!directory.join("preferences.json").exists());
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn missing_fields_use_defaults() {
+        let parsed: Preferences =
+            serde_json::from_str(r#"{"dock":{"alwaysOnTop":false}}"#).unwrap();
+        assert!(!parsed.dock.always_on_top && parsed.dock.magnification);
+        assert!(parsed.pinned.is_none());
+    }
+}

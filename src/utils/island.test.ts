@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import type { FocusTimer, Media } from "../types/ipc";
+import {
+  formatClock,
+  type IslandInputs,
+  islandMode,
+  islandSize,
+  positionAt,
+  remainingAt,
+} from "./island";
+
+const timer = (phase: FocusTimer["phase"]): FocusTimer => ({
+  phase,
+  durationMs: 60_000,
+  remainingMs: 30_000,
+});
+const media = (playing: boolean): Media => ({
+  title: "Song",
+  artist: "Artist",
+  artwork: null,
+  playing,
+  canToggle: true,
+  canNext: true,
+  canPrevious: true,
+  positionMs: 10_000,
+  durationMs: 60_000,
+  rate: 1,
+});
+const mode = (inputs: Partial<IslandInputs>) =>
+  islandMode({ expanded: false, glances: [], timer: timer("idle"), media: null, listening: false, ...inputs });
+
+describe("island priorities", () => {
+  it("returns to the ongoing activity once news times out", () => {
+    const ongoing = { media: media(true), listening: true };
+    expect(mode({ ...ongoing, glances: ["volume"] })).toBe("volume");
+    expect(mode(ongoing)).toBe("media");
+    expect(mode({ timer: timer("running"), glances: ["battery"] })).toBe("battery");
+    expect(mode({ timer: timer("running") })).toBe("timer");
+  });
+
+  it("shows the most important news first and keeps the rest", () => {
+    expect(mode({ glances: ["battery", "volume"] })).toBe("volume");
+    expect(mode({ glances: ["battery"] })).toBe("battery");
+  });
+
+  it("never interrupts the expanded controls", () => {
+    expect(mode({ expanded: true, glances: ["volume"], timer: timer("finished") })).toBe("expanded");
+  });
+
+  it("keeps a finished timer above music until it is dismissed", () => {
+    expect(mode({ media: media(true), listening: true, timer: timer("finished") })).toBe("finished");
+  });
+
+  it("prefers a running timer over paused music, then lets paused music go", () => {
+    expect(mode({ media: media(false), listening: true, timer: timer("running") })).toBe("timer");
+    expect(mode({ media: media(false), listening: true })).toBe("media");
+    expect(mode({ media: media(false) })).toBe("idle");
+  });
+});
+
+describe("island measurements", () => {
+  it("makes room only for what exists", () => {
+    const devices = { hasVolume: true, microphoneMuted: false };
+    const plain = islandSize("expanded", { timer: timer("idle"), media: null }, devices);
+    const music = islandSize("expanded", { timer: timer("idle"), media: media(true) }, devices);
+    expect(plain.height).toBe(114);
+    expect(music.height).toBeGreaterThan(plain.height);
+    const both = islandSize("media", { timer: timer("running"), media: media(true) }, devices);
+    expect(both.width).toBe(308);
+  });
+
+  it("predicts progress between updates", () => {
+    expect(positionAt(media(true), 5_000)).toBe(15_000);
+    expect(positionAt(media(false), 5_000)).toBe(10_000);
+    expect(positionAt(media(true), 500_000)).toBe(60_000);
+    expect(remainingAt(timer("running"), 40_000)).toBe(0);
+    expect(remainingAt(timer("paused"), 40_000)).toBe(30_000);
+  });
+
+  it("formats clocks", () => {
+    expect(formatClock(0)).toBe("0:00");
+    expect(formatClock(83)).toBe("1:23");
+    expect(formatClock(3_725)).toBe("1:02:05");
+  });
+});

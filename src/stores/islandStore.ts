@@ -1,0 +1,218 @@
+import { create } from "zustand";
+import { on } from "../services/dock";
+import { island } from "../services/island";
+import type { Battery, FocusTimer, Media, MediaAction, TimerAction, Volume } from "../types/ipc";
+import type { Glance } from "../utils/island";
+
+const GLANCE_MS: Record<Glance, number> = { volume: 1800, microphone: 2200, battery: 4500 };
+/** How long news stays after the pointer leaves it. */
+const RELEASE_MS = 900;
+/** How long a paused song stays before the island comes to rest. */
+const LISTENING_MS = 10_000;
+/** Reports that arrive this soon after a local change may already be stale. */
+const SETTLE_MS = 200;
+
+interface IslandStore {
+  volume: Volume | null;
+  microphoneMuted: boolean | null;
+  battery: Battery | null;
+  media: Media | null;
+  /** `performance.now()` when `media` was correct. */
+  mediaAt: number;
+  artwork: string | null;
+  timer: FocusTimer;
+  timerAt: number;
+  glances: Glance[];
+  listening: boolean;
+  expanded: boolean;
+  /** Whether the dock is on screen at all. */
+  visible: boolean;
+  setExpanded: (expanded: boolean) => void;
+  setVolume: (level: number) => void;
+  setMuted: (muted: boolean) => void;
+  controlMedia: (action: MediaAction) => void;
+  controlTimer: (action: TimerAction) => void;
+}
+
+function report(action: Promise<void>) {
+  action.catch((error: unknown) => console.error("Island action failed", error));
+}
+
+export const useIslandStore = create<IslandStore>()((set, get) => ({
+  volume: null,
+  microphoneMuted: null,
+  battery: null,
+  media: null,
+  mediaAt: 0,
+  artwork: null,
+  timer: { phase: "idle", durationMs: 0, remainingMs: 0 },
+  timerAt: 0,
+  glances: [],
+  listening: false,
+  expanded: false,
+  visible: true,
+
+  setExpanded: (expanded) => {
+    if (get().expanded === expanded) return;
+    // The controls already show what the news was about.
+    if (expanded) dropGlances();
+    set({ expanded });
+  },
+
+  setVolume: (value) => {
+    const { volume } = get();
+    const level = Math.round(Math.max(0, Math.min(100, value)));
+    if (!volume || (level === volume.level && !volume.muted)) return;
+    applyLocally({ level, muted: volume.muted && level === 0 });
+    sendVolume(level);
+  },
+
+  setMuted: (muted) => {
+    const { volume } = get();
+    if (!volume) return;
+    applyLocally({ ...volume, muted });
+    report(island.setMuted(muted));
+  },
+
+  controlMedia: (action) => report(island.controlMedia(action)),
+  controlTimer: (action) => report(island.controlTimer(action)),
+}));
+
+const { getState, setState } = useIslandStore;
+
+// Volume: shown at once, sent at most once per frame, then confirmed.
+
+let nextLevel: number | null = null;
+let settling: ReturnType<typeof setTimeout> | undefined;
+let reported: Volume | null = null;
+
+function sendVolume(level: number) {
+  if (nextLevel === null) {
+    requestAnimationFrame(() => {
+      if (nextLevel !== null) report(island.setVolume(nextLevel));
+      nextLevel = null;
+    });
+  }
+  nextLevel = level;
+}
+
+function applyLocally(volume: Volume) {
+  clearTimeout(settling);
+  settling = setTimeout(() => {
+    settling = undefined;
+    showVolume(reported);
+  }, SETTLE_MS);
+  showVolume(volume);
+}
+
+function showVolume(volume: Volume | null) {
+  const previous = getState().volume;
+  if (volume?.level === previous?.level && volume?.muted === previous?.muted) return;
+  setState({ volume });
+  // A device appearing or disappearing is not a volume change.
+  if (volume && previous) glance("volume");
+}
+
+// News: each kind times out by itself, and waits while the pointer is on it.
+
+const timeouts = new Map<Glance, ReturnType<typeof setTimeout>>();
+let held = false;
+
+function expire(kind: Glance, delay: number) {
+  clearTimeout(timeouts.get(kind));
+  timeouts.set(
+    kind,
+    setTimeout(() => {
+      timeouts.delete(kind);
+      setState(({ glances }) => ({ glances: glances.filter((other) => other !== kind) }));
+    }, delay),
+  );
+}
+
+function dropGlances() {
+  for (const timeout of timeouts.values()) clearTimeout(timeout);
+  timeouts.clear();
+  setState({ glances: [] });
+}
+
+function glance(kind: Glance) {
+  const { glances, expanded } = getState();
+  if (expanded && kind === "volume") return;
+  if (!glances.includes(kind)) setState({ glances: [...glances, kind] });
+  if (!held) expire(kind, GLANCE_MS[kind]);
+}
+
+export function holdGlances(hold: boolean) {
+  if (held === hold) return;
+  held = hold;
+  for (const kind of getState().glances) {
+    if (hold) clearTimeout(timeouts.get(kind));
+    else expire(kind, RELEASE_MS);
+  }
+}
+
+// Media
+
+let listeningTimeout: ReturnType<typeof setTimeout> | undefined;
+
+function showMedia(media: Media | null) {
+  const { media: previous, listening } = getState();
+  clearTimeout(listeningTimeout);
+  if (listening && !media?.playing) {
+    listeningTimeout = setTimeout(() => setState({ listening: false }), LISTENING_MS);
+  }
+  setState({ media, mediaAt: performance.now(), listening: listening || !!media?.playing });
+  if (media?.artwork !== previous?.artwork) void loadArtwork(media?.artwork ?? null);
+}
+
+async function loadArtwork(revision: number | null) {
+  let url: string | null = null;
+  if (revision !== null) {
+    try {
+      const bytes = await island.artwork();
+      if (bytes.byteLength > 0) url = URL.createObjectURL(new Blob([bytes]));
+    } catch (error) {
+      console.warn("Could not load the artwork", error);
+    }
+  }
+  const { media, artwork } = getState();
+  if ((media?.artwork ?? null) !== revision) {
+    if (url) URL.revokeObjectURL(url); // The track changed again meanwhile.
+    return;
+  }
+  setState({ artwork: url });
+  if (artwork) URL.revokeObjectURL(artwork);
+}
+
+function showTimer(timer: FocusTimer) {
+  setState({ timer, timerAt: performance.now() });
+}
+
+/** Subscribes before reading the initial state so no change can be missed. */
+export async function connectIsland(): Promise<void> {
+  await Promise.all([
+    on("island:volume", (volume) => {
+      reported = volume;
+      if (settling === undefined) showVolume(volume);
+    }),
+    on("island:microphone", (microphoneMuted) => {
+      const previous = getState().microphoneMuted;
+      setState({ microphoneMuted });
+      if (previous !== null && microphoneMuted !== null) glance("microphone");
+    }),
+    on("island:battery", (battery) => {
+      setState({ battery });
+      glance("battery");
+    }),
+    on("island:media", showMedia),
+    on("island:timer", showTimer),
+    on("dock:visibility", (visible) => setState({ visible })),
+    on("dock:pressed-outside", () => getState().setExpanded(false)),
+    on("dock:pointer-left", () => holdGlances(false)),
+  ]);
+  const { volume, microphoneMuted, media, timer } = await island.state();
+  reported = volume;
+  setState({ volume, microphoneMuted });
+  showMedia(media);
+  showTimer(timer);
+}

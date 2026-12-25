@@ -1,0 +1,78 @@
+import type { LucideIcon } from "lucide-react";
+import { Check } from "lucide-react";
+import { motion, useIsPresent } from "motion/react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { fade } from "../../animations/springs";
+import { refreshRegions, trackRegion } from "../../services/regions";
+import { DOCK_HEIGHT } from "../../utils/layout";
+
+const WIDTH = 248;
+const EDGE = 12;
+
+interface MenuProps {
+  label: string;
+  /** Horizontal centre of whatever opened the menu. */
+  anchor: number;
+  viewport: number;
+  children: ReactNode;
+}
+
+export function Menu({ label, anchor, viewport, children }: MenuProps) {
+  const element = useRef<HTMLDivElement>(null);
+  const isPresent = useIsPresent();
+  const left = Math.max(EDGE, Math.min(viewport - WIDTH - EDGE, anchor - WIDTH / 2));
+
+  // Stops accepting the mouse as soon as it begins to close.
+  useLayoutEffect(() => {
+    if (!isPresent || !element.current) return;
+    return trackRegion(element.current, { radius: 14, blur: false });
+  }, [isPresent]);
+
+  return (
+    <motion.div
+      ref={element}
+      role="menu"
+      aria-label={label}
+      className="menu fixed z-20 p-1.5"
+      style={{ left, width: WIDTH, bottom: DOCK_HEIGHT + 24, originX: (anchor - left) / WIDTH, originY: 1 }}
+      initial={{ opacity: 0, scale: 0.94, y: 8 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.97, y: 4, transition: fade }}
+      onAnimationComplete={refreshRegions}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+export function MenuHeading({ children }: { children: ReactNode }) {
+  return <div className="text-ink-muted truncate px-2.5 pt-1 pb-1.5 text-[11px]">{children}</div>;
+}
+
+export function MenuSeparator() {
+  return <div role="separator" className="bg-line mx-2.5 my-1.5 h-px" />;
+}
+
+interface MenuItemProps {
+  icon?: LucideIcon;
+  onSelect: () => void;
+  /** Makes the item a toggle. */
+  checked?: boolean;
+  children: ReactNode;
+}
+
+export function MenuItem({ icon: Icon, onSelect, checked, children }: MenuItemProps) {
+  return (
+    <button
+      type="button"
+      role={checked === undefined ? "menuitem" : "menuitemcheckbox"}
+      aria-checked={checked}
+      className="flex h-8 w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors duration-100 hover:bg-white/8 active:bg-white/12"
+      onClick={onSelect}
+    >
+      {Icon && <Icon size={15} strokeWidth={1.75} className="text-ink-muted shrink-0" />}
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {checked && <Check size={15} className="text-accent shrink-0" />}
+    </button>
+  );
+}
