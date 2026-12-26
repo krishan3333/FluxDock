@@ -32,7 +32,7 @@ FluxDock targets **Windows 11 x64** and uses Microsoft Edge WebView2. Windows 10
 To check the download, compare its SHA-256 with the output of `Get-FileHash` in PowerShell:
 
 ```text
-93fed26c0b5436cf90f0876b45f83c2bf1420fe4143cab917a9309b2e55dce23
+d5fac592f14035f5129e2ace71aa522ba0a9282642bfbbdc9658ed96d2714a50
 ```
 
 To remove FluxDock, open **Windows Settings → Apps → Installed apps**.
