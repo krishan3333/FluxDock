@@ -1,0 +1,95 @@
+<p align="center">
+  <img src="src-tauri/icons/128x128.png" width="80" height="80" alt="">
+</p>
+
+<h1 align="center">FluxDock</h1>
+
+<p align="center">
+  A customizable floating dock for Windows 11.<br>
+  Launch apps, switch between windows, and control your music from one row.
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#make-it-yours">Customize</a> ·
+  <a href="#restore-the-windows-taskbar">Restore the taskbar</a> ·
+  <a href="#build-from-source">Build from source</a>
+</p>
+
+![FluxDock's Appearance panel showing the Glass preset with sample apps, system widgets, and six dock styles](assets/dock-preview.png)
+
+FluxDock temporarily hides the Windows taskbar on **all displays** and puts a dock on the display you choose. Your usual taskbar comes back when you quit FluxDock. You can still press <kbd>Win</kbd> to open Start.
+
+## Install
+
+FluxDock targets **Windows 11 x64** and uses Microsoft Edge WebView2. Windows 10 and ARM devices haven't been tested.
+
+1. Check [GitHub Releases](https://github.com/krishan3333/FluxDock/releases) for a file ending in `_x64-setup.exe`. If there's no installer yet, [build from source](#build-from-source).
+2. Run the installer. It installs for your Windows account and downloads WebView2 if needed.
+3. Open FluxDock and press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd>. Type part of an app's name and press <kbd>Enter</kbd> to launch it.
+
+## Make it yours
+
+Open the **sliders menu → Settings → Appearance** to try a preset. Changes appear on the dock as you make them.
+
+| Preset | What you get |
+| --- | --- |
+| **Classic** | Separate rounded backgrounds for apps, widgets, and controls |
+| **Floating Icons** | Larger icons directly on your wallpaper |
+| **Glass** | A single translucent surface behind the dock |
+| **Minimal** | Small, closely spaced icons without running indicators |
+| **Split** | Floating app icons with a background behind the widgets |
+| **Edge to edge** | A full-width bar along the bottom of the screen |
+
+Choose **Edit dock** from the sliders menu to move the clock to one edge, keep your apps centered, or hide widgets you don't use. Select **Done** to finish or **Cancel** to undo the layout changes.
+
+## Everyday controls
+
+| Action | How to do it |
+| --- | --- |
+| Find a particular window | Hover over a running app and click its live preview. |
+| Keep an app on the dock | Right-click its icon and choose **Pin to dock**. Drag it into place. |
+| Cycle through an app's windows | Hold <kbd>Ctrl</kbd> and click its icon. |
+| Open another window | Hold <kbd>Shift</kbd> and click, or middle-click the icon. |
+| Check system activity | Click the CPU and memory widget to see the last minute of usage. |
+| Adjust volume | Scroll over the center pill. Click it for playback controls and a timer. |
+| Reveal an auto-hidden dock | Move the pointer to the bottom edge of the screen. |
+
+## Restore the Windows taskbar
+
+Open the **sliders menu → Quit FluxDock**. If the dock is unresponsive, press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> to open Task Manager and end the main FluxDock app. A separate helper is designed to restore the taskbar if the app exits unexpectedly.
+
+## Build from source
+
+FluxDock uses React and TypeScript for the interface and Rust with Tauri for Windows integration. You'll need Node.js 22, stable Rust with the MSVC toolchain, Visual Studio C++ Build Tools, and WebView2.
+
+From the repository root, install dependencies and start the development app.
+
+```powershell
+npm ci
+npm run tauri dev
+```
+
+Quit the development app before building the Windows installer.
+
+```powershell
+npm run tauri build
+```
+
+The installer is written to `src-tauri/target/release/bundle/nsis/`.
+
+<details>
+<summary>Run the tests</summary>
+
+```powershell
+npm test
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+The Windows integration tests run separately. They read the desktop wallpaper, check wireless radios and nearby networks, toggle a temporary startup entry, and briefly register test shortcuts.
+
+```powershell
+cargo test --manifest-path src-tauri/Cargo.toml -- --ignored
+```
+
+</details>

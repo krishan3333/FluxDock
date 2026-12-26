@@ -1,6 +1,9 @@
-# Keep the repository limited to build inputs, application code and tests.
+# Keep the public README and its preview alongside the project files.
 /*
 !/.gitignore
+!/assets/
+/assets/*
+!/assets/dock-preview.png
 !/index.html
 !/package.json
 !/package-lock.json
@@ -46,6 +49,7 @@
 
 # Local documentation, machine settings and generated output
 *.md
+!/README.md
 *.log
 *.zip
 .env*
