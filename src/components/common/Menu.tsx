@@ -1,13 +1,24 @@
 import type { LucideIcon } from "lucide-react";
 import { Check } from "lucide-react";
-import { motion, useIsPresent } from "motion/react";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
-import { fade } from "../../animations/springs";
-import { refreshRegions, trackRegion } from "../../services/regions";
-import { DOCK_HEIGHT } from "../../utils/layout";
+import { motion } from "motion/react";
+import { type KeyboardEvent, type ReactNode, useRef } from "react";
+import { usePopup } from "../../hooks/usePopup";
+import { useMotionTokens } from "../../hooks/useShape";
+import { refreshRegions } from "../../services/regions";
 
 const WIDTH = 248;
 const EDGE = 12;
+
+const STEPS: Record<string, (index: number, count: number) => number> = {
+  ArrowDown: (index, count) => (index + 1) % count,
+  ArrowUp: (index, count) => (index <= 0 ? count : index) - 1,
+  Home: () => 0,
+  End: (_, count) => count - 1,
+};
+
+const items = (menu: HTMLElement | null) => [
+  ...(menu?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? []),
+];
 
 interface MenuProps {
   label: string;
@@ -19,22 +30,27 @@ interface MenuProps {
 
 export function Menu({ label, anchor, viewport, children }: MenuProps) {
   const element = useRef<HTMLDivElement>(null);
-  const isPresent = useIsPresent();
+  const { fade } = useMotionTokens();
   const left = Math.max(EDGE, Math.min(viewport - WIDTH - EDGE, anchor - WIDTH / 2));
 
-  // Stops accepting the mouse as soon as it begins to close.
-  useLayoutEffect(() => {
-    if (!isPresent || !element.current) return;
-    return trackRegion(element.current, { radius: 14, blur: false });
-  }, [isPresent]);
+  usePopup(element);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = STEPS[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const all = items(event.currentTarget);
+    all[step(all.indexOf(document.activeElement as HTMLElement), all.length)]?.focus();
+  };
 
   return (
     <motion.div
       ref={element}
+      onKeyDown={onKeyDown}
       role="menu"
       aria-label={label}
       className="menu fixed z-20 p-1.5"
-      style={{ left, width: WIDTH, bottom: DOCK_HEIGHT + 24, originX: (anchor - left) / WIDTH, originY: 1 }}
+      style={{ left, width: WIDTH, bottom: "calc(var(--dock-top) + 12px)", originX: (anchor - left) / WIDTH, originY: 1 }}
       initial={{ opacity: 0, scale: 0.94, y: 8 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.97, y: 4, transition: fade }}
@@ -67,7 +83,7 @@ export function MenuItem({ icon: Icon, onSelect, checked, children }: MenuItemPr
       type="button"
       role={checked === undefined ? "menuitem" : "menuitemcheckbox"}
       aria-checked={checked}
-      className="flex h-8 w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors duration-100 hover:bg-white/8 active:bg-white/12"
+      className="flex h-8 w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors duration-100 hover:bg-tint/8 active:bg-tint/12"
       onClick={onSelect}
     >
       {Icon && <Icon size={15} strokeWidth={1.75} className="text-ink-muted shrink-0" />}

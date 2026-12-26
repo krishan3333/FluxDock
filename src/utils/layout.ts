@@ -1,23 +1,46 @@
-export const DOCK_HEIGHT = 56;
-export const CAPSULE_RADIUS = 26;
-export const CAPSULE_PADDING = 10;
-export const ICON_SIZE = 32;
-export const HOVERED_ICON_SIZE = 42;
-export const MAX_SCALE = HOVERED_ICON_SIZE / ICON_SIZE;
+import type { Shape } from "./shape";
 
-const SLOT = 44;
+export const CAPSULE_PADDING = 10;
+
 const MIN_SLOT = 22;
-/** Room for the control capsule, padding and gaps. */
-const RESERVED = 180;
+/** Padding and gaps around the applications, besides the control capsule. */
+const RESERVED = 124;
+const GAP = 8;
+/** Below this share of their size, icons matter more than widgets do. */
+const COMFORTABLE = 0.68;
+
+type SlotShape = Pick<Shape, "slot" | "height">;
 
 /** Slot width that keeps every icon on screen, shrinking only when crowded. */
-export function slotWidth(iconCount: number, available: number): number {
-  if (iconCount === 0) return SLOT;
-  return Math.max(MIN_SLOT, Math.min(SLOT, Math.floor((available - RESERVED) / iconCount)));
+export function slotWidth(iconCount: number, available: number, { slot, height }: SlotShape): number {
+  if (iconCount === 0) return slot;
+  const room = available - RESERVED - height;
+  return Math.max(MIN_SLOT, Math.min(slot, Math.floor(room / iconCount)));
 }
 
-export function iconSize(slot: number): number {
-  return Math.round((slot / SLOT) * ICON_SIZE);
+/**
+ * Decides which optional capsules fit beside the icons, given their widths with
+ * the least important one first. Later ones are only dropped after earlier ones.
+ */
+export function fitCapsules(
+  iconCount: number,
+  available: number,
+  widths: readonly number[],
+  shape: SlotShape,
+) {
+  const shown = widths.map((width) => width > 0);
+  const room = () =>
+    widths.reduce((left, width, i) => (shown[i] ? left - width - GAP : left), available);
+  for (let i = 0; i < widths.length; i++) {
+    if (slotWidth(iconCount, room(), shape) >= shape.slot * COMFORTABLE) break;
+    shown[i] = false;
+  }
+  return { shown, slot: slotWidth(iconCount, room(), shape) };
+}
+
+/** Of icons in a slot that may have shrunk. */
+export function iconSize(slot: number, shape: Pick<Shape, "slot" | "icon">): number {
+  return Math.round((slot / shape.slot) * shape.icon);
 }
 
 export function move<T>(items: readonly T[], from: number, to: number): T[] {

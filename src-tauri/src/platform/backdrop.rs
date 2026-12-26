@@ -146,7 +146,7 @@ impl Backdrop {
         for (pane, region) in self.panes.iter().zip(regions) {
             // Half a pixel in, so blur never fringes outside the border.
             let size = Vector2::new(region.width - 1.0, region.height - 1.0);
-            let radius = region.radius - 0.5;
+            let radius = (region.radius - 0.5).max(0.0);
             pane.visual
                 .SetOffset(Vector3::new(region.x + 0.5, region.y + 0.5, 0.0))?;
             pane.visual.SetSize(size)?;

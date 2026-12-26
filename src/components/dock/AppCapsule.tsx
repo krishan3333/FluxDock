@@ -1,8 +1,10 @@
 import { AnimatePresence, useMotionValue } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { on } from "../../services/dock";
+import { dismissPreview, hoverApp, leavePreview } from "../../stores/previewStore";
 import { useDockStore } from "../../stores/dockStore";
 import type { DockApp } from "../../types/ipc";
+import { useShape } from "../../hooks/useShape";
 import { CAPSULE_PADDING, iconSize, move } from "../../utils/layout";
 import { Capsule } from "../common/Capsule";
 import { DockIcon } from "./DockIcon";
@@ -14,10 +16,12 @@ interface AppCapsuleProps {
   label: string;
   apps: DockApp[];
   slot: number;
-  reorderable?: boolean;
+  /** Only this leading part of the row accepts drops. */
+  pinCount?: number;
 }
 
-export function AppCapsule({ label, apps, slot, reorderable = false }: AppCapsuleProps) {
+export function AppCapsule({ label, apps, slot, pinCount = 0 }: AppCapsuleProps) {
+  const shape = useShape();
   const row = useRef<HTMLDivElement>(null);
   const pointer = useMotionValue<number | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -31,27 +35,37 @@ export function AppCapsule({ label, apps, slot, reorderable = false }: AppCapsul
     setHovered(null);
   }, [pointer]);
 
+  // Applications with windows show those; the others just say their name.
+  const onHover = (id: string) => {
+    setHovered(id);
+    if (drag || menuOpen || !row.current) return;
+    const index = apps.findIndex((app) => app.id === id);
+    if (!apps[index]?.windows.length) return leavePreview();
+    hoverApp(id, row.current.getBoundingClientRect().left + (index + 0.5) * slot);
+  };
+
   useEffect(() => {
     const stop = on("dock:pointer-left", rest);
     return () => void stop.then((unlisten) => unlisten());
   }, [rest]);
 
+  const hoveredIsOpen = apps.some((app) => app.id === hovered && app.windows.length > 0);
   useEffect(() => {
-    if (!hovered || drag || menuOpen) {
+    if (!hovered || hoveredIsOpen || drag || menuOpen) {
       setTooltip(null);
       return;
     }
     // Once a label is showing, moving along the row switches it at once.
     const timer = setTimeout(() => setTooltip(hovered), tooltip ? 0 : TOOLTIP_DELAY);
     return () => clearTimeout(timer);
-  }, [hovered, drag, menuOpen, tooltip]);
+  }, [hovered, hoveredIsOpen, drag, menuOpen, tooltip]);
 
   const ids = apps.map((app) => app.id);
   const order = drag ? move(ids, ids.indexOf(drag.id), drag.to) : ids;
   const tooltipIndex = apps.findIndex((app) => app.id === tooltip);
 
   return (
-    <Capsule label={label} width={apps.length * slot + CAPSULE_PADDING * 2}>
+    <Capsule background="appBackground" label={label} width={apps.length * slot + CAPSULE_PADDING * 2}>
       <div
         ref={row}
         className="absolute inset-y-0"
@@ -60,7 +74,10 @@ export function AppCapsule({ label, apps, slot, reorderable = false }: AppCapsul
           if (drag || !row.current) return;
           pointer.set(event.clientX - row.current.getBoundingClientRect().left);
         }}
-        onPointerLeave={rest}
+        onPointerLeave={() => {
+          rest();
+          leavePreview();
+        }}
       >
         <AnimatePresence initial={false}>
           {apps.map((app) => (
@@ -69,14 +86,16 @@ export function AppCapsule({ label, apps, slot, reorderable = false }: AppCapsul
               app={app}
               index={order.indexOf(app.id)}
               count={apps.length}
+              pinCount={pinCount}
               slot={slot}
-              size={iconSize(slot)}
+              size={iconSize(slot, shape)}
               pointer={pointer}
-              onHover={setHovered}
+              onHover={onHover}
               onDragTo={
-                reorderable
+                app.pinned
                   ? (to) => {
                       pointer.set(null);
+                      dismissPreview();
                       setDrag((current) =>
                         current?.id === app.id && current.to === to ? current : { id: app.id, to },
                       );
@@ -86,7 +105,8 @@ export function AppCapsule({ label, apps, slot, reorderable = false }: AppCapsul
               onDrop={(to) => {
                 setDrag(null);
                 if (to !== null && to !== ids.indexOf(app.id)) {
-                  reorderPins(move(ids, ids.indexOf(app.id), to));
+                  const pins = ids.slice(0, pinCount);
+                  reorderPins(move(pins, pins.indexOf(app.id), to));
                 }
               }}
             />

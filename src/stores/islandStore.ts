@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { on } from "../services/dock";
 import { island } from "../services/island";
+import { useDockStore } from "./dockStore";
 import type { Battery, FocusTimer, Media, MediaAction, TimerAction, Volume } from "../types/ipc";
 import type { Glance } from "../utils/island";
 
@@ -105,6 +106,12 @@ function applyLocally(volume: Volume) {
   showVolume(volume);
 }
 
+/** Its slider already shows the level, and must not move away from the pointer. */
+function volumeCardOpen(): boolean {
+  const { menu } = useDockStore.getState();
+  return menu?.kind === "card" && menu.card === "volume";
+}
+
 function showVolume(volume: Volume | null) {
   const previous = getState().volume;
   if (volume?.level === previous?.level && volume?.muted === previous?.muted) return;
@@ -137,7 +144,7 @@ function dropGlances() {
 
 function glance(kind: Glance) {
   const { glances, expanded } = getState();
-  if (expanded && kind === "volume") return;
+  if (kind === "volume" && (expanded || volumeCardOpen())) return;
   if (!glances.includes(kind)) setState({ glances: [...glances, kind] });
   if (!held) expire(kind, GLANCE_MS[kind]);
 }

@@ -1,0 +1,25 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings",
+  "description": "What the settings window may ask of the native side",
+  "windows": ["settings"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-dock-state",
+    "allow-settings-state",
+    "allow-settings-ready",
+    "allow-app-icon",
+    "allow-launcher-state",
+    "allow-set-pinned",
+    "allow-reorder-pins",
+    "allow-set-excluded",
+    "allow-set-preferences",
+    "allow-reset-preferences",
+    "allow-set-launch-on-startup",
+    "allow-open-log",
+    "allow-edit-dock",
+    "allow-restart-app",
+    "allow-quit-app"
+  ]
+}

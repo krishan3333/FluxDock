@@ -1,17 +1,26 @@
 use std::{
     path::Path,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicI64, Ordering},
         Arc, Mutex, MutexGuard, PoisonError,
     },
 };
 
+use serde::Serialize;
 use tauri::AppHandle;
 
 use crate::{
-    applications::{build_snapshot, reorder, AppIdentity, DockApp, DockSnapshot, RunningWindow},
+    applications::{
+        application_id, build_snapshot, remember, reorder, AppIdentity, Arrangement, DockApp,
+        DockSnapshot, LauncherApp, Library, RunningWindow,
+    },
     events,
-    platform::{hit_test::HitRegions, identity},
+    platform::{
+        apps_folder,
+        hit_test::HitRegions,
+        identity,
+        theme::{self, WallpaperColor},
+    },
     settings::{DockPreferences, PreferenceStore, Preferences},
     utils::{Error, Result},
 };
@@ -24,12 +33,62 @@ pub struct Visibility {
     /// The user hid the dock from the tray.
     pub dismissed: bool,
     pub fullscreen: bool,
+    /// The user wants the dock over fullscreen applications too.
+    pub over_fullscreen: bool,
 }
 
 impl Visibility {
     fn is_visible(self) -> bool {
-        self.ready && !self.dismissed && !self.fullscreen
+        self.ready && !self.dismissed && (!self.fullscreen || self.over_fullscreen)
     }
+}
+
+/// What the desktop around the dock looks like.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Surroundings {
+    /// Windows uses its light theme for the taskbar.
+    pub light: bool,
+    /// The wallpaper's main colour, once something needed it.
+    pub wallpaper: Option<String>,
+    /// Whether floating text should use dark ink near the bottom edge.
+    pub light_bottom: Option<bool>,
+}
+
+/// Replies and events share a session-local revision. Only reset invalidates
+/// older partial edits from other windows.
+#[derive(Clone, Copy, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreferenceVersion {
+    revision: u64,
+    reset_revision: u64,
+}
+
+impl PreferenceVersion {
+    pub fn accepts(self, revision: u64) -> bool {
+        revision >= self.reset_revision
+    }
+
+    pub fn advance(&mut self, reset: bool) {
+        self.revision += 1;
+        if reset {
+            self.reset_revision = self.revision;
+        }
+    }
+
+    pub fn snapshot(self, preferences: DockPreferences) -> PreferenceSnapshot {
+        PreferenceSnapshot {
+            preferences,
+            version: self,
+        }
+    }
+}
+
+#[derive(Clone, Serialize)]
+pub struct PreferenceSnapshot {
+    preferences: DockPreferences,
+    #[serde(flatten)]
+    version: PreferenceVersion,
 }
 
 #[derive(Default)]
@@ -51,8 +110,21 @@ pub struct DockState {
     store: PreferenceStore,
     live: Mutex<Live>,
     visibility: Mutex<Visibility>,
+    library: Mutex<Library>,
+    /// Held while the shell is being asked, so that happens once at a time.
+    scan: Mutex<()>,
+    /// The launcher has the keyboard.
+    pub focused: AtomicBool,
+    /// The window to return the keyboard to, or zero.
+    pub return_to: AtomicI64,
+    /// The launcher's global shortcut works.
+    pub shortcut_ready: AtomicBool,
     pub regions: Arc<HitRegions>,
     pub native_backdrop: AtomicBool,
+    /// Held while preferences change, so that changes follow one another.
+    pub changing: Mutex<PreferenceVersion>,
+    surroundings: Mutex<Surroundings>,
+    wallpaper: Mutex<WallpaperColor>,
 }
 
 impl DockState {
@@ -65,15 +137,27 @@ impl DockState {
                 log::error!("Could not save the initial pins: {error}");
             }
         }
+        let over_fullscreen = !preferences.dock.hide_in_fullscreen;
         Self {
             store,
             live: Mutex::new(Live {
                 preferences,
                 ..Default::default()
             }),
-            visibility: Mutex::default(),
+            visibility: Mutex::new(Visibility {
+                over_fullscreen,
+                ..Default::default()
+            }),
+            library: Mutex::default(),
+            scan: Mutex::default(),
+            focused: AtomicBool::new(false),
+            return_to: AtomicI64::new(0),
+            shortcut_ready: AtomicBool::new(true),
             regions: Arc::default(),
             native_backdrop: AtomicBool::new(false),
+            changing: Mutex::default(),
+            surroundings: Mutex::default(),
+            wallpaper: Mutex::default(),
         }
     }
 
@@ -96,7 +180,7 @@ impl DockState {
     }
 
     pub fn preferences(&self) -> DockPreferences {
-        self.live().preferences.dock
+        self.live().preferences.dock.clone()
     }
 
     pub fn has_native_backdrop(&self) -> bool {
@@ -109,15 +193,77 @@ impl DockState {
         app.cloned().ok_or(Error::UnknownApp)
     }
 
-    /// Looks an application up among pins and open windows.
+    pub fn is_visible(&self) -> bool {
+        self.visibility
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_visible()
+    }
+
+    fn library(&self) -> MutexGuard<'_, Library> {
+        self.library.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn installed(&self) -> (Vec<LauncherApp>, Vec<String>) {
+        let recent = self.live().preferences.recent.clone();
+        (self.library().view(), recent)
+    }
+
+    /// Asks the shell what is installed, unless that was done a moment ago.
+    pub fn refresh_library(&self, app: &AppHandle) -> Result<()> {
+        let _scan = self.scan.lock().unwrap_or_else(PoisonError::into_inner);
+        if !self.library().needs_scan() {
+            return Ok(());
+        }
+        let apps = apps_folder::installed()?;
+        let mut library = self.library();
+        if library.replace(apps) {
+            events::installed(app, &library.view());
+        }
+        Ok(())
+    }
+
+    /// Looks at the desktop again. The wallpaper takes a moment to read, so
+    /// that only happens for accents, floating contrast or `wanted`. Returns the
+    /// answer and whether it is news. Not for the main thread.
+    pub fn look_around(&self, wanted: bool) -> (Surroundings, bool) {
+        let preferences = self.preferences();
+        let mut wallpaper = self
+            .wallpaper
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if wanted || preferences.needs_wallpaper() {
+            wallpaper.refresh(preferences.display.as_deref());
+        }
+        let now = Surroundings {
+            light: theme::is_light(),
+            wallpaper: wallpaper.color(),
+            light_bottom: wallpaper.light_bottom,
+        };
+        let mut known = self
+            .surroundings
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let changed = *known != now;
+        *known = now.clone();
+        (now, changed)
+    }
+
+    /// Looks an application up among pins, open windows and installed ones.
     pub fn identity(&self, id: &str) -> Result<AppIdentity> {
+        let id = application_id(id);
         let mut live = self.live();
         if let Some(pin) = live.pins().iter().find(|pin| pin.id == id) {
             return Ok(pin.clone());
         }
+        let excluded = &live.preferences.excluded;
+        if let Some(app) = excluded.iter().find(|app| app.id == id) {
+            return Ok(app.clone());
+        }
         let window = live.windows.iter().find(|window| window.app.id == id);
         window
             .map(|window| window.app.clone())
+            .or_else(|| self.library().find(id).cloned())
             .ok_or(Error::UnknownApp)
     }
 
@@ -141,9 +287,23 @@ impl DockState {
         let identity = self.identity(id)?;
         self.change(app, |preferences| {
             let pins = preferences.pinned.get_or_insert_default();
-            pins.retain(|pin| pin.id != id);
+            pins.retain(|pin| pin.id != identity.id);
             if pinned {
+                preferences.excluded.retain(|app| app.id != identity.id);
                 pins.push(identity);
+            }
+        })
+    }
+
+    /// Takes an application out of the dock altogether, or lets it back in.
+    pub fn set_excluded(&self, app: &AppHandle, id: &str, excluded: bool) -> Result<()> {
+        let identity = self.identity(id)?;
+        self.change(app, |preferences| {
+            preferences.excluded.retain(|app| app.id != identity.id);
+            if excluded {
+                let pins = preferences.pinned.get_or_insert_default();
+                pins.retain(|pin| pin.id != identity.id);
+                preferences.excluded.push(identity);
             }
         })
     }
@@ -154,10 +314,15 @@ impl DockState {
         })
     }
 
+    /// Records that an application was started from here.
+    pub fn launched(&self, app: &AppHandle, id: &str) -> Result<()> {
+        self.change(app, |preferences| {
+            remember(&mut preferences.recent, application_id(id));
+        })
+    }
+
     pub fn set_preferences(&self, app: &AppHandle, dock: DockPreferences) -> Result<()> {
-        self.change(app, |preferences| preferences.dock = dock)?;
-        events::preferences(app, dock);
-        Ok(())
+        self.change(app, |preferences| preferences.dock = dock)
     }
 
     /// Applies a change only once it is safely on disk.
@@ -176,7 +341,13 @@ impl DockState {
     /// Sends the UI a new snapshot, but only if something it shows changed.
     fn publish(app: &AppHandle, live: &mut Live) {
         let pins = live.pins().clone();
-        let snapshot = build_snapshot(&pins, &live.windows, &mut live.seen);
+        let preferences = &live.preferences;
+        let arrangement = Arrangement {
+            excluded: &preferences.excluded,
+            running: preferences.dock.running_apps,
+            grouped: preferences.dock.group_windows,
+        };
+        let snapshot = build_snapshot(&pins, &live.windows, arrangement, &mut live.seen);
         if snapshot != live.snapshot {
             events::snapshot(app, &snapshot);
             live.snapshot = snapshot;
@@ -189,6 +360,18 @@ mod tests {
     use super::Visibility;
 
     #[test]
+    fn reset_invalidates_older_edits_even_after_later_changes() {
+        let mut version = super::PreferenceVersion::default();
+        version.advance(false);
+        assert!(version.accepts(0));
+        version.advance(true);
+        version.advance(false);
+        assert!(!version.accepts(0));
+        assert!(!version.accepts(1));
+        assert!(version.accepts(2));
+    }
+
+    #[test]
     fn leaving_fullscreen_does_not_reveal_a_dismissed_dock() {
         let mut visibility = Visibility::default();
         assert!(!visibility.is_visible());
@@ -196,6 +379,8 @@ mod tests {
         assert!(visibility.is_visible());
         visibility.fullscreen = true;
         assert!(!visibility.is_visible());
+        visibility.over_fullscreen = true;
+        assert!(visibility.is_visible());
         visibility.dismissed = true;
         visibility.fullscreen = false;
         assert!(!visibility.is_visible());

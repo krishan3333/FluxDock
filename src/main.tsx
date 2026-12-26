@@ -1,18 +1,17 @@
-import { StrictMode } from "react";
+import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
-import { connectDock } from "./stores/dockStore";
-import { connectIsland } from "./stores/islandStore";
 import "./styles/index.css";
 
 document.addEventListener("contextmenu", (event) => event.preventDefault());
 document.addEventListener("dragstart", (event) => event.preventDefault());
 
-connectDock().catch((error: unknown) => console.error("Could not connect to FluxDock", error));
-connectIsland().catch((error: unknown) => console.error("Could not connect the island", error));
+/** Both windows use this page, and load only the code for their own part. */
+async function start() {
+  const isSettings = window.location.hash === "#settings";
+  const { connect, view } = isSettings ? await import("./settings") : await import("./dock");
+  connect();
+  const root = createRoot(document.getElementById("root")!);
+  root.render(<StrictMode>{view satisfies ReactNode}</StrictMode>);
+}
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+void start();

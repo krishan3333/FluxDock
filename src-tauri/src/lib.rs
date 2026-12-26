@@ -1,4 +1,4 @@
-//! FluxDock: a floating dock that lives alongside the Windows taskbar.
+//! FluxDock: a floating dock that temporarily hides the Windows taskbar.
 
 mod applications;
 mod commands;
@@ -7,21 +7,31 @@ mod events;
 mod island;
 mod platform;
 mod settings;
+mod system;
+mod taskbar;
 mod tray;
 mod utils;
 
+use std::{sync::atomic::Ordering, thread, time::Duration};
+
 use tauri::{AppHandle, Manager, RunEvent};
 
-use dock::{window, DockState};
-use platform::watcher::{self, ShellEvent};
+use dock::{refresh_surroundings, window, DockState};
+use platform::watcher::{self, ShellEvent, Watcher};
 
 pub fn run() {
-    tauri::Builder::default()
+    if taskbar::run_guard() || platform::icon_worker::run() {
+        return;
+    }
+    let app = tauri::Builder::default()
         // Must be the first plugin so a second instance stops immediately.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             tray::reveal(app)
         }))
-        .setup(|app| Ok(setup(app.handle())?))
+        .setup(|app| {
+            setup(app.handle()).unwrap_or_else(|error| refuse_to_start(&error));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::dock_state,
             commands::dock_ready,
@@ -34,7 +44,34 @@ pub fn run() {
             commands::close_window,
             commands::set_pinned,
             commands::reorder_pins,
+            commands::set_excluded,
             commands::set_preferences,
+            commands::reset_preferences,
+            commands::open_settings,
+            commands::settings_state,
+            commands::settings_ready,
+            commands::set_launch_on_startup,
+            commands::open_log,
+            commands::preview_sizes,
+            commands::show_previews,
+            commands::launcher_state,
+            commands::user_picture,
+            commands::take_focus,
+            commands::release_focus,
+            commands::open_page,
+            commands::system_state,
+            commands::set_monitoring,
+            commands::refresh_network,
+            commands::tray_apps,
+            commands::open_tray_app,
+            commands::click_tray_icon,
+            commands::end_tray_app,
+            commands::edit_dock,
+            commands::wifi_networks,
+            commands::connect_wifi,
+            commands::radios,
+            commands::switch_radio,
+            commands::battery_details,
             commands::island_state,
             commands::media_artwork,
             commands::control_media,
@@ -46,18 +83,30 @@ pub fn run() {
             commands::quit_app,
         ])
         .build(tauri::generate_context!())
-        .expect("FluxDock could not start")
-        .run(|_, event| {
-            if let RunEvent::Exit = event {
-                window::destroy_backdrop();
-                log::info!("Stopped");
-            }
-        });
+        .unwrap_or_else(|error| refuse_to_start(&error));
+    app.run(|_, event| {
+        if let RunEvent::Exit = event {
+            platform::notify_area::set_active(false);
+            taskbar::set_active(false);
+            window::destroy();
+            log::info!("Stopped");
+        }
+    });
+}
+
+/// Otherwise it would look as if nothing had happened. Tauri itself explains a
+/// missing WebView2.
+fn refuse_to_start(error: &dyn std::fmt::Display) -> ! {
+    log::error!("Could not start: {error}");
+    taskbar::set_active(false);
+    platform::notice::show(&format!("FluxDock could not start.\n\n{error}"));
+    std::process::exit(1)
 }
 
 fn setup(app: &AppHandle) -> utils::Result<()> {
     utils::logger::init(&app.path().app_log_dir()?);
     log::info!("Starting {}", app.package_info().version);
+    std::panic::set_hook(Box::new(|details| log::error!("Crashed: {details}")));
 
     let state = DockState::load(&app.path().app_config_dir()?);
     let regions = state.regions.clone();
@@ -65,6 +114,7 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
 
     // Before the watcher, which reports the battery to it.
     island::start(app)?;
+    system::start(app);
 
     // Watching starts before the window exists so its first snapshot is ready
     // by the time the UI asks for it.
@@ -73,13 +123,47 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
         on_shell_event(&handle, event)
     })?);
     window::create(app)?;
+    app.state::<Watcher>().check_foreground();
+    register_shortcut(app);
+    warm_up_library(app);
+    platform::notify_area::set_active(app.state::<DockState>().preferences().tray);
     tray::create(app)
+}
+
+/// A shortcut that is taken must not stop the dock; the launcher has a button.
+fn register_shortcut(app: &AppHandle) {
+    let text = app.state::<DockState>().preferences().launcher_shortcut;
+    let registered = text
+        .parse()
+        .and_then(|shortcut| app.state::<Watcher>().with_shortcut(shortcut, || Ok(())));
+    if let Err(error) = registered {
+        log::warn!("The launcher shortcut {text} is not available: {error}");
+        app.state::<DockState>()
+            .shortcut_ready
+            .store(false, Ordering::Relaxed);
+    }
+}
+
+/// Lists the installed applications once things have calmed down, so that the
+/// launcher opens without waiting.
+fn warm_up_library(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(4));
+        if let Err(error) = app.state::<DockState>().refresh_library(&app) {
+            log::warn!("Could not list the installed applications: {error}");
+        }
+    });
 }
 
 fn on_shell_event(app: &AppHandle, event: ShellEvent) {
     match event {
         ShellEvent::Windows(windows) => app.state::<DockState>().set_windows(app, windows),
-        ShellEvent::ScreenChanged => window::refresh_screen(app),
+        ShellEvent::ScreenChanged => {
+            window::refresh_screen(app);
+            refresh_surroundings(app);
+            events::clock(app); // The regional format may have changed.
+        }
         ShellEvent::PointerEntered => window::set_click_through(app, false),
         ShellEvent::PointerLeft => {
             window::set_click_through(app, true);
@@ -89,10 +173,28 @@ fn on_shell_event(app: &AppHandle, event: ShellEvent) {
             events::pressed_outside(app); // Do not come back with a menu open.
             window::change_visibility(app, move |visibility| visibility.fullscreen = fullscreen);
         }
+        ShellEvent::Near(near) => events::near(app, near),
         ShellEvent::PressedOutside => events::pressed_outside(app),
         ShellEvent::Battery(battery) => {
-            island::with(app, |island| island.set_battery(app, battery))
+            events::battery_level(app, battery);
+            island::with(app, |island| island.set_battery(app, battery));
         }
-        ShellEvent::Resumed => island::with(app, |island| island.timer.recheck()),
+        ShellEvent::Resumed => {
+            island::with(app, |island| island.timer.recheck());
+            events::clock(app);
+            refresh_surroundings(app); // A slideshow may have moved on.
+        }
+        ShellEvent::ClockChanged => events::clock(app),
+        ShellEvent::Metrics(metrics) => events::metrics(app, metrics),
+        ShellEvent::Activated => {
+            if app.state::<DockState>().focused.load(Ordering::Relaxed) {
+                events::close_launcher(app);
+            }
+        }
+        ShellEvent::Shortcut => {
+            if app.state::<DockState>().is_visible() {
+                events::toggle_launcher(app);
+            }
+        }
     }
 }

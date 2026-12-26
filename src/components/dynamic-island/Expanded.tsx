@@ -76,7 +76,7 @@ function Player({ media }: { media: Media }) {
           label={media.playing ? "Pause" : "Play"}
           filled
           disabled={!media.canToggle}
-          className="size-9 bg-white/10"
+          className="size-9 bg-tint/10"
           onClick={() => controlMedia("toggle")}
         />
         <IconButton
@@ -107,7 +107,7 @@ function Progress({ media, duration }: { media: Media; duration: number }) {
         aria-valuemin={0}
         aria-valuemax={Math.round(duration / 1000)}
         aria-valuenow={Math.round(position / 1000)}
-        className="h-1 flex-1 overflow-hidden rounded-full bg-white/14"
+        className="h-1 flex-1 overflow-hidden rounded-full bg-tint/14"
       >
         <div
           className="bg-ink h-full origin-left"
@@ -176,9 +176,13 @@ function TimerSetup() {
       </div>
       <button
         type="button"
-        className="bg-accent h-8 rounded-full px-4 font-semibold text-[#17131f] transition duration-150 hover:brightness-110 active:scale-95"
+        className="bg-accent h-8 rounded-full px-4 font-semibold text-on-accent transition duration-150 hover:brightness-110 active:scale-95"
         onClick={() => {
-          if (minutes !== saved) setPreferences({ timerMinutes: minutes });
+          if (minutes !== saved) {
+            setPreferences({ timerMinutes: minutes }).catch((error: unknown) => {
+              console.error("Could not remember the duration", error);
+            });
+          }
           controlTimer({ kind: "start", minutes });
         }}
       >
@@ -211,7 +215,7 @@ function StepButton({
     <button
       type="button"
       aria-label={label}
-      className="grid size-8 place-items-center rounded-full transition duration-150 hover:bg-white/10 active:scale-90"
+      className="grid size-8 place-items-center rounded-full transition duration-150 hover:bg-tint/10 active:scale-90"
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.currentTarget.setPointerCapture(event.pointerId);

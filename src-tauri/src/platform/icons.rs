@@ -1,24 +1,45 @@
 //! Extracts application icons from the shell as PNG images.
 
-use std::{ffi::c_void, mem::size_of};
+use std::{ffi::c_void, mem::size_of, thread, time::Duration};
 
 use windows::{
-    core::Interface,
+    core::{Interface, HRESULT},
     Win32::{
         Foundation::SIZE,
         Graphics::Gdi::{
             DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO,
             BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP,
         },
-        UI::Shell::{IShellItemImageFactory, SIIGBF_ICONONLY},
+        UI::{
+            Shell::{IShellItemImageFactory, SIIGBF_ICONONLY},
+            WindowsAndMessaging::{GetIconInfo, HICON, ICONINFO},
+        },
     },
 };
 
 use super::{com::ComGuard, identity::shell_item};
-use crate::{applications::LaunchTarget, utils::Result};
+use crate::{
+    applications::LaunchTarget,
+    utils::{Error, Result},
+};
 
 /// Covers a magnified icon at 200% display scaling.
 const SIZE_PX: i32 = 96;
+/// The largest size many older programs have.
+const SMALL_SIZE_PX: i32 = 48;
+
+/// "The data necessary to complete this operation is not yet available."
+const PENDING: HRESULT = HRESULT(0x8000_000A_u32 as i32);
+const PENDING_RETRIES: u32 = 30;
+const PENDING_DELAY: Duration = Duration::from_millis(100);
+
+/// Straight RGBA, from the top.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Picture {
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+}
 
 struct Bitmap(HBITMAP);
 
@@ -33,20 +54,84 @@ impl Drop for Bitmap {
 pub fn icon_png(target: &LaunchTarget) -> Result<Vec<u8>> {
     let _com = ComGuard::new();
     let factory: IShellItemImageFactory = shell_item(target)?.cast()?;
-    let size = SIZE {
-        cx: SIZE_PX,
-        cy: SIZE_PX,
-    };
-    let bitmap = Bitmap(unsafe { factory.GetImage(size, SIIGBF_ICONONLY) }?);
-    let (width, height, mut pixels) = read_pixels(&bitmap)?;
+    let (mut width, mut height, mut pixels) = read_pixels(&Bitmap(image(&factory, SIZE_PX)?))?;
+    if is_framed(width as usize, height as usize, &pixels) {
+        (width, height, pixels) = read_pixels(&Bitmap(image(&factory, SMALL_SIZE_PX)?))?;
+    }
     to_straight_rgba(&mut pixels);
+    encode(&Picture {
+        width,
+        height,
+        pixels,
+    })
+}
 
+pub(super) fn encode(picture: &Picture) -> Result<Vec<u8>> {
     let mut png = Vec::new();
-    let mut encoder = png::Encoder::new(&mut png, width, height);
+    let mut encoder = png::Encoder::new(&mut png, picture.width, picture.height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
-    encoder.write_header()?.write_image_data(&pixels)?;
+    encoder.write_header()?.write_image_data(&picture.pixels)?;
     Ok(png)
+}
+
+/// Reads an icon that is already loaded, also one of another program.
+pub(super) fn from_handle(icon: HICON) -> Result<Picture> {
+    let mut parts = ICONINFO::default();
+    unsafe { GetIconInfo(icon, &mut parts) }?;
+    let (color, mask) = (Bitmap(parts.hbmColor), Bitmap(parts.hbmMask));
+    if color.0.is_invalid() {
+        return Err(Error::Icon("it has no colours".into()));
+    }
+    let (width, height, mut pixels) = read_pixels(&color)?;
+    let (_, _, mask) = read_pixels(&mask)?;
+    apply_mask(&mut pixels, &mask);
+    Ok(Picture {
+        width,
+        height,
+        pixels,
+    })
+}
+
+/// Unlike the shell's bitmaps, icons store straight colours. Old ones have no
+/// alpha channel, but a mask that is white where they are transparent.
+fn apply_mask(pixels: &mut [u8], mask: &[u8]) {
+    let masked = pixels.chunks_exact(4).all(|pixel| pixel[3] == 0);
+    for (pixel, mask) in pixels.chunks_exact_mut(4).zip(mask.chunks_exact(4)) {
+        pixel.swap(0, 2);
+        if masked {
+            pixel[3] = if mask[0] == 0 { 255 } else { 0 };
+        }
+    }
+}
+
+/// The shell answers "pending" while it is still reading an icon for the first
+/// time, so it is asked again for a moment.
+fn image(factory: &IShellItemImageFactory, size: i32) -> windows::core::Result<HBITMAP> {
+    let size = SIZE { cx: size, cy: size };
+    for _ in 0..PENDING_RETRIES {
+        match unsafe { factory.GetImage(size, SIIGBF_ICONONLY) } {
+            Err(error) if error.code() == PENDING => thread::sleep(PENDING_DELAY),
+            result => return result,
+        }
+    }
+    unsafe { factory.GetImage(size, SIIGBF_ICONONLY) }
+}
+
+/// The shell puts icons that are too small for the requested size in the middle
+/// of a thin box: a line all around with nothing just inside it.
+fn is_framed(width: usize, height: usize, pixels: &[u8]) -> bool {
+    let visible = |x: usize, y: usize| pixels[(y * width + x) * 4 + 3] != 0;
+    let ring = |inset: usize| {
+        let (right, bottom) = (width - 1 - inset, height - 1 - inset);
+        let rows = (inset..=right).flat_map(move |x| [(x, inset), (x, bottom)]);
+        let columns = (inset..=bottom).flat_map(move |y| [(inset, y), (right, y)]);
+        rows.chain(columns)
+    };
+    width > 16
+        && height > 16
+        && ring(0).all(|(x, y)| visible(x, y))
+        && ring(4).all(|(x, y)| !visible(x, y))
 }
 
 /// Reads a bitmap as top-down BGRA.
@@ -132,6 +217,41 @@ mod tests {
         let mut pixels = [1, 2, 3, 0, 4, 5, 6, 0];
         to_straight_rgba(&mut pixels);
         assert_eq!(pixels, [3, 2, 1, 255, 6, 5, 4, 255]);
+    }
+
+    #[test]
+    fn icons_use_their_mask_only_without_alpha() {
+        let mask = [255, 255, 255, 0, 0, 0, 0, 0];
+        let mut old = [1, 2, 3, 0, 4, 5, 6, 0];
+        apply_mask(&mut old, &mask);
+        assert_eq!(old, [3, 2, 1, 0, 6, 5, 4, 255]);
+        let mut new = [1, 2, 3, 128, 4, 5, 6, 0];
+        apply_mask(&mut new, &mask);
+        assert_eq!(new, [3, 2, 1, 128, 6, 5, 4, 0]);
+    }
+
+    #[test]
+    fn reads_a_loaded_icon() {
+        use windows::Win32::UI::WindowsAndMessaging::{LoadIconW, IDI_APPLICATION};
+        let picture = from_handle(unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap()).unwrap();
+        assert!(picture.pixels.chunks_exact(4).any(|pixel| pixel[3] > 200));
+        assert!(encode(&picture).unwrap().starts_with(b"\x89PNG"));
+    }
+
+    #[test]
+    fn recognises_the_box_around_small_icons() {
+        let draw = |shows: fn(usize, usize) -> bool| -> Vec<u8> {
+            let pixel = |i: usize| [0, 0, 0, if shows(i % 96, i / 96) { 90 } else { 0 }];
+            (0..96 * 96).flat_map(pixel).collect()
+        };
+        let boxed = draw(|x, y| {
+            [0, 95].contains(&x)
+                || [0, 95].contains(&y)
+                || (24..72).contains(&x) && (24..72).contains(&y)
+        });
+        assert!(is_framed(96, 96, &boxed));
+        assert!(!is_framed(96, 96, &draw(|_, _| true)));
+        assert!(!is_framed(96, 96, &draw(|x, y| x > 10 && y > 10)));
     }
 
     #[test]

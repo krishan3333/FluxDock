@@ -17,7 +17,7 @@ export function TimerRing({ size, left, paused }: TimerRingProps) {
   };
   return (
     <svg width={size} height={size} className="shrink-0 -rotate-90" aria-hidden>
-      <circle {...circle} className="stroke-white/14" />
+      <circle {...circle} className="stroke-tint/14" />
       {left > 0 && (
         <circle
           {...circle}

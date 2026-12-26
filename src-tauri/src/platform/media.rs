@@ -85,7 +85,9 @@ fn wait_until(
         .map_err(|_| ERROR_TIMEOUT.into())
 }
 
-fn wait<T: RuntimeType + 'static>(operation: IAsyncOperation<T>) -> windows::core::Result<T> {
+pub(super) fn wait<T: RuntimeType + 'static>(
+    operation: IAsyncOperation<T>,
+) -> windows::core::Result<T> {
     wait_until(|done| operation.when(move |_| done()))?;
     operation.GetResults()
 }

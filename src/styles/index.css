@@ -4,11 +4,103 @@
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --color-surface: rgb(20 20 28 / 0.96);
   --color-line: rgb(255 255 255 / 0.12);
-  --color-accent: #a78bfa;
-  --color-accent-2: #818cf8;
+  /* Laid over surfaces to lift or press things. */
+  --color-tint: #fff;
+  /* Behind the settings; the dock's own window is transparent. */
+  --color-page: #1c1c22;
+  /* A group of settings, and the selected one of a few choices. */
+  --color-card: rgb(255 255 255 / 0.045);
+  --color-chosen: #3a3947;
+  --color-raised: #26252f;
+  --color-raised-strong: #3a3947;
+  /* `--seed` is the user's colour, brought to a lightness that stands out. */
+  --color-accent: oklch(from var(--seed) clamp(0.7, l, 0.86) c h);
+  --color-accent-2: oklch(from var(--color-accent) calc(l - 0.04) c calc(h - 17));
+  --color-on-accent: #17131f;
   --color-warning: #fbbf77;
+  --color-running: #4ade80;
   --color-ink: #f5f5f7;
   --color-ink-muted: #a1a1aa;
+}
+
+/* `hooks/useAppearance.ts` replaces these with what the user chose. */
+:root {
+  color-scheme: dark;
+  --seed: #a78bfa;
+  --tint: 0.94;
+  --dock-height: 56px;
+  --panel-ink: var(--color-ink);
+  --dock-margin: 12px;
+  --dock-top: calc(var(--dock-height) + var(--dock-margin));
+  --capsule-radius: 26px;
+  --capsule: linear-gradient(rgb(44 43 60 / var(--tint)), rgb(20 20 28 / var(--tint)));
+  --rim: linear-gradient(
+    rgb(255 255 255 / 0.24),
+    rgb(255 255 255 / 0.07) 55%,
+    oklch(from var(--color-accent) l c h / 0.16)
+  );
+  --shade: 0.22;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-surface: rgb(250 250 252 / 0.97);
+  --color-line: rgb(0 0 0 / 0.1);
+  --color-tint: #000;
+  --color-page: #f3f3f6;
+  --color-card: #fcfcfd;
+  --color-chosen: #fff;
+  --color-raised: #ececf1;
+  --color-raised-strong: #dcdce4;
+  --color-accent: oklch(from var(--seed) clamp(0.42, l, 0.53) c h);
+  --color-on-accent: #fff;
+  --color-warning: #a34a06;
+  --color-running: #15803d;
+  --color-ink: #1b1b22;
+  --color-ink-muted: #55555f;
+  --capsule: linear-gradient(rgb(255 255 255 / var(--tint)), rgb(240 240 246 / var(--tint)));
+  --rim: linear-gradient(
+    rgb(255 255 255 / 0.9),
+    rgb(0 0 0 / 0.08) 55%,
+    oklch(from var(--color-accent) l c h / 0.2)
+  );
+  --shade: 0.12;
+}
+
+/* Windows' contrast themes. Everything is drawn from the variables above, so they
+   only need to be given the system's colours. */
+@media (forced-colors: active) {
+  :root,
+  :root[data-theme] {
+    forced-color-adjust: none;
+    --color-surface: Canvas;
+    --color-line: CanvasText;
+    --color-tint: CanvasText;
+    --color-page: Canvas;
+    --color-card: Canvas;
+    --color-chosen: Canvas;
+    --color-raised: Canvas;
+    --color-raised-strong: Canvas;
+    --color-accent: Highlight;
+    --color-accent-2: Highlight;
+    --color-on-accent: HighlightText;
+    --color-warning: CanvasText;
+    --color-running: Highlight;
+    --color-ink: CanvasText;
+    --color-ink-muted: CanvasText;
+    --capsule: Canvas;
+    --rim: CanvasText;
+  }
+
+  :is([role="option"], [role="tab"], [role="radio"]):is([aria-selected="true"], [aria-checked="true"]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* Its background would cover an outline on the inside. */
+  [role="radio"][aria-checked="true"] {
+    outline-offset: 0;
+  }
 }
 
 @layer base {
@@ -29,20 +121,105 @@
 }
 
 @layer components {
-  .capsule {
-    /* The tint sits on top of the native blur; without it, it has to carry
-       legibility by itself. */
-    --tint: 0.94;
-    position: relative;
-    border-radius: 26px;
-    background: linear-gradient(rgb(44 43 60 / var(--tint)), rgb(20 20 28 / var(--tint)));
-    box-shadow:
-      0 1px 2px rgb(0 0 0 / 0.3),
-      0 6px 16px rgb(0 0 0 / 0.22);
+  .style-preview {
+    background:
+      radial-gradient(ellipse at 76% 50%, #ffd092, transparent 39%),
+      radial-gradient(ellipse at 44% 65%, #cb86b8, transparent 59%),
+      linear-gradient(156deg, #19183b 5%, #4f548d 58%, #37294c);
+    --ridge: #161936;
   }
 
-  .native-backdrop .capsule {
-    --tint: 0.62;
+  :root[data-theme="light"] .style-preview {
+    --ridge: #d5dcef;
+    background:
+      radial-gradient(ellipse at 72% 74%, #ffebaf, transparent 50%),
+      linear-gradient(170deg, #312850, #98b9ea 55%, #efc8e4);
+  }
+
+  @media (forced-colors: active) {
+    .style-preview > svg {
+      display: none;
+    }
+    .style-preview, :root[data-theme="light"] .style-preview {
+      background: Canvas;
+    }
+    [aria-pressed="true"] {
+      outline: 2px solid Highlight;
+    }
+  }
+
+  .capsule {
+    position: relative;
+    border-radius: var(--capsule-radius);
+    background: var(--capsule);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / var(--shade)),
+      0 6px 16px rgb(0 0 0 / var(--shade));
+  }
+
+  .dock-surface {
+    position: absolute;
+    inset: auto 0 0;
+    height: var(--dock-height);
+    pointer-events: none;
+  }
+
+  .dock-row [data-surface="shared"][data-background="appBackground"]:has(+ [data-background="appBackground"])::before {
+    content: "";
+    position: absolute;
+    right: -4px;
+    inset-block: 20%;
+    width: 1px;
+    background: var(--color-line);
+  }
+
+  .capsule[data-surface="shared"] {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .capsule[data-surface="shared"]::after {
+    display: none;
+  }
+
+  /* Keep solid system surfaces in Windows contrast themes. */
+  @media (forced-colors: none) {
+    .capsule[data-surface="floating"] {
+      background: transparent;
+      box-shadow: none;
+      --color-ink: #fff;
+      color: var(--color-ink);
+      --color-ink-muted: color-mix(in srgb, var(--color-ink) 82%, transparent);
+      --halo: rgb(0 0 0 / 0.95);
+      text-shadow: 0 1px 3px var(--halo), 0 0 2px var(--halo);
+    }
+
+    :root[data-bright-wallpaper] .dock-row .capsule[data-surface="floating"],
+    :root[data-theme="light"] .style-preview .capsule[data-surface="floating"] {
+      --color-ink: #15151b;
+      --halo: rgb(255 255 255 / 0.95);
+    }
+
+    .capsule[data-surface="floating"]::after {
+      display: none;
+    }
+
+    :root:not([data-flat]) .capsule[data-surface="floating"] .running-mark {
+      box-shadow: 0 1px 3px var(--halo);
+    }
+
+    :root:not([data-flat]) .capsule[data-surface="floating"] svg {
+      filter: drop-shadow(0 1px 2px var(--halo));
+    }
+
+    :root[data-icon-shadow] .app-icon {
+      filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
+    }
+
+    .capsule [role="tooltip"] {
+      color: var(--panel-ink);
+      text-shadow: none;
+    }
   }
 
   /* Hairline border that catches light along the top edge. */
@@ -53,7 +230,7 @@
     inset: 0;
     border-radius: inherit;
     padding: 1px;
-    background: linear-gradient(rgb(255 255 255 / 0.24), rgb(255 255 255 / 0.07) 55%, rgb(167 139 250 / 0.16));
+    background: var(--rim);
     mask:
       linear-gradient(#000 0 0) content-box exclude,
       linear-gradient(#000 0 0);
@@ -64,17 +241,42 @@
     border-radius: 14px;
     background: var(--color-surface);
     box-shadow:
-      0 2px 6px rgb(0 0 0 / 0.3),
-      0 14px 32px rgb(0 0 0 / 0.34);
+      0 2px 6px rgb(0 0 0 / var(--shade)),
+      0 14px 32px rgb(0 0 0 / calc(var(--shade) * 1.5));
+  }
+
+  .tile-enter {
+    animation: tile-enter 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tile-enter {
+      animation: none;
+    }
+  }
+
+  :root[data-calm] .tile-enter {
+    animation: none;
+  }
+
+  :root[data-flat] :is(.capsule, .menu) {
+    box-shadow: none;
   }
 
   .menu-scroll {
     scrollbar-width: thin;
-    scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+    scrollbar-color: color-mix(in srgb, var(--color-tint) 20%, transparent) transparent;
   }
 
   :focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: -2px;
+  }
+}
+
+@keyframes tile-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.94);
   }
 }

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useRef } from "react";
-import { fade, spring } from "../../animations/springs";
+import { useMotionTokens } from "../../hooks/useShape";
 import { holdGlances, useIslandStore } from "../../stores/islandStore";
 import type { IslandMode } from "../../utils/island";
 import { Capsule } from "../common/Capsule";
@@ -18,6 +18,7 @@ interface DynamicIslandProps {
 
 export function DynamicIsland({ mode, width, height }: DynamicIslandProps) {
   const scrolled = useRef(0);
+  const { spring, fade } = useMotionTokens();
 
   const onWheel = (deltaY: number) => {
     scrolled.current += deltaY;
@@ -29,10 +30,16 @@ export function DynamicIsland({ mode, width, height }: DynamicIslandProps) {
   };
 
   return (
-    <Capsule label="Dynamic Island" width={width} height={height}>
+    <Capsule
+      label="Dynamic Island"
+      background="islandBackground"
+      expanded={mode === "expanded"}
+      width={width}
+      height={height}
+    >
       <div
         data-island={mode}
-        className="group/island absolute inset-0 overflow-hidden rounded-[26px]"
+        className="group/island absolute inset-0 overflow-hidden rounded-(--capsule-radius)"
         onPointerEnter={() => holdGlances(true)}
         onPointerLeave={() => holdGlances(false)}
         onWheel={(event) => onWheel(event.deltaY)}

@@ -39,7 +39,7 @@ function Pill({ label, onClick, children }: { label: string; onClick?: () => voi
         type="button"
         aria-label={label}
         aria-expanded={onClick ? undefined : false}
-        className="absolute inset-0 rounded-[26px] transition-colors duration-150 hover:bg-white/5"
+        className="absolute inset-0 rounded-(--capsule-radius) transition-colors duration-150 hover:bg-tint/5"
         onClick={onClick ?? (() => setExpanded(true))}
       />
       <div className="pointer-events-none relative flex size-full items-center justify-center gap-2.5 px-2.5">

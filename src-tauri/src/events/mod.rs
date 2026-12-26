@@ -1,15 +1,19 @@
 //! Events sent to the UI. Names and payloads mirror `src/services/dock.ts`.
 
-use tauri::{AppHandle, Emitter};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{
-    applications::DockSnapshot,
+    applications::{DockSnapshot, LauncherApp},
+    dock::{DockState, PreferenceSnapshot, Surroundings},
     island::{Battery, MediaView, TimerView, Volume},
-    settings::DockPreferences,
+    platform::{screen, user},
+    system::{Metrics, Network},
 };
 
+/// Each window listens only to what it shows.
 fn emit(app: &AppHandle, event: &str, payload: impl serde::Serialize + Clone) {
-    if let Err(error) = app.emit_to("dock", event, payload) {
+    if let Err(error) = app.emit(event, payload) {
         log::warn!("Could not send {event}: {error}");
     }
 }
@@ -18,8 +22,90 @@ pub fn snapshot(app: &AppHandle, snapshot: &DockSnapshot) {
     emit(app, "dock:snapshot", snapshot);
 }
 
-pub fn preferences(app: &AppHandle, preferences: DockPreferences) {
+#[derive(Clone, Serialize)]
+pub struct DisplayView {
+    id: String,
+    number: u32,
+    width: i32,
+    height: i32,
+    primary: bool,
+    /// The dock is on this one.
+    current: bool,
+}
+
+pub fn display_list(state: &DockState) -> Vec<DisplayView> {
+    let displays = screen::displays();
+    let preferred = state.preferences().display;
+    let current = screen::choose(&displays, preferred.as_deref());
+    displays
+        .iter()
+        .map(|display| DisplayView {
+            id: display.id.clone(),
+            number: display.number,
+            width: display.area.width,
+            height: display.area.height,
+            primary: display.primary,
+            current: current == Some(display),
+        })
+        .collect()
+}
+
+pub fn displays(app: &AppHandle) {
+    emit(
+        app,
+        "dock:displays",
+        display_list(&app.state::<DockState>()),
+    );
+}
+
+/// The global shortcut was pressed.
+pub fn toggle_launcher(app: &AppHandle) {
+    emit(app, "launcher:toggle", ());
+}
+
+/// Something else took the keyboard.
+pub fn close_launcher(app: &AppHandle) {
+    emit(app, "launcher:close", ());
+}
+
+pub fn installed(app: &AppHandle, apps: &[LauncherApp]) {
+    emit(app, "launcher:apps", apps);
+}
+
+pub fn metrics(app: &AppHandle, metrics: Metrics) {
+    emit(app, "system:metrics", metrics);
+}
+
+pub fn network(app: &AppHandle, network: Option<Network>) {
+    emit(app, "system:network", network);
+}
+
+/// Every change, unlike `battery`, which is only for news.
+pub fn battery_level(app: &AppHandle, battery: Battery) {
+    emit(app, "system:battery", battery);
+}
+
+/// The clock jumped, or its format may have changed.
+pub fn clock(app: &AppHandle) {
+    emit(app, "system:clock", user::region());
+}
+
+pub fn preferences(app: &AppHandle, preferences: &PreferenceSnapshot) {
     emit(app, "dock:preferences", preferences);
+}
+
+pub fn surroundings(app: &AppHandle, surroundings: Surroundings) {
+    emit(app, "dock:surroundings", surroundings);
+}
+
+/// The user asked for it in the settings window.
+pub fn edit(app: &AppHandle) {
+    emit(app, "dock:edit", ());
+}
+
+/// The pointer came close to an auto-hiding dock, or went away again.
+pub fn near(app: &AppHandle, near: bool) {
+    emit(app, "dock:near", near);
 }
 
 pub fn backdrop(app: &AppHandle, native: bool) {

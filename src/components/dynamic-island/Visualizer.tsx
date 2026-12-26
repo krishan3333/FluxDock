@@ -1,8 +1,8 @@
-import { useReducedMotion } from "motion/react";
+import { useReducedMotionConfig } from "motion/react";
 import { useEffect, useRef } from "react";
 import { on } from "../../services/dock";
 import { startMeter } from "../../services/island";
-import { useIslandStore } from "../../stores/islandStore";
+import { useOnScreen } from "../../hooks/useAutoHide";
 
 const BARS = 5;
 const CENTRE = (BARS - 1) / 2;
@@ -14,8 +14,8 @@ const REST = 0.16;
  */
 export function Visualizer({ playing }: { playing: boolean }) {
   const row = useRef<HTMLDivElement>(null);
-  const reducedMotion = useReducedMotion();
-  const visible = useIslandStore((state) => state.visible);
+  const reducedMotion = useReducedMotionConfig();
+  const visible = useOnScreen();
   const active = playing && visible && !reducedMotion;
 
   useEffect(() => {

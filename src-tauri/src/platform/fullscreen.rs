@@ -3,39 +3,72 @@
 use std::mem::size_of;
 
 use windows::Win32::{
-    Foundation::{POINT, RECT},
-    Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTOPRIMARY},
+    Foundation::{HWND, RECT},
+    Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+        MONITOR_DEFAULTTONULL,
+    },
     UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsZoomed, GWL_STYLE, WS_CAPTION,
+        GetForegroundWindow, GetTopWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, IsIconic,
+        IsZoomed, GWL_STYLE, GW_HWNDNEXT, WS_CAPTION,
     },
 };
 
-use super::enumerate::{is_ours, is_shell_surface};
+use super::enumerate::{is_application, is_ours, is_shell_surface};
 
-/// Whether the active window is fullscreen on the primary monitor. `None` when
-/// that says nothing new, such as in the middle of switching windows.
-pub fn foreground_is_fullscreen() -> Option<bool> {
-    let window = unsafe { GetForegroundWindow() };
-    if window.is_invalid() || is_ours(window) {
+/// Whether something fullscreen covers the monitor the dock is on. `None` when
+/// that cannot be told, such as in the middle of switching windows.
+pub fn covers_monitor_of(dock: HWND) -> Option<bool> {
+    let active = unsafe { GetForegroundWindow() };
+    if active.is_invalid() || is_ours(active) {
         return None;
     }
-    if is_shell_surface(window) {
-        return Some(false); // The desktop itself fills the screen.
+    let monitor = unsafe { MonitorFromWindow(dock, MONITOR_DEFAULTTONEAREST) };
+    let area = monitor_area(monitor)?;
+    if !is_shell_surface(active) && window_fills(active, &area) {
+        return Some(true);
     }
-    let mut frame = RECT::default();
-    let mut monitor = MONITORINFO {
+    // The active window may be on another monitor while a video plays on this
+    // one, so what counts is the frontmost application here.
+    Some(frontmost_application(monitor).is_some_and(|window| window_fills(window, &area)))
+}
+
+fn monitor_area(monitor: HMONITOR) -> Option<RECT> {
+    let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
     };
+    let found = unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool();
+    found.then_some(info.rcMonitor)
+}
+
+fn frontmost_application(monitor: HMONITOR) -> Option<HWND> {
+    let mut next = unsafe { GetTopWindow(None) };
+    while let Ok(window) = next {
+        if window.is_invalid() {
+            break;
+        }
+        let here = unsafe {
+            !IsIconic(window).as_bool()
+                && MonitorFromWindow(window, MONITOR_DEFAULTTONULL) == monitor
+        };
+        if here && is_application(window) {
+            return Some(window);
+        }
+        next = unsafe { GetWindow(window, GW_HWNDNEXT) };
+    }
+    None
+}
+
+fn window_fills(window: HWND, monitor: &RECT) -> bool {
+    let mut frame = RECT::default();
     unsafe {
-        GetWindowRect(window, &mut frame).ok()?;
-        let primary = MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY);
-        if !GetMonitorInfoW(primary, &mut monitor).as_bool() {
-            return None;
+        if GetWindowRect(window, &mut frame).is_err() {
+            return false;
         }
         let style = GetWindowLongPtrW(window, GWL_STYLE) as u32;
         let maximized = IsZoomed(window).as_bool() && style & WS_CAPTION.0 == WS_CAPTION.0;
-        Some(fills(&frame, &monitor.rcMonitor, maximized))
+        fills(&frame, monitor, maximized)
     }
 }
 

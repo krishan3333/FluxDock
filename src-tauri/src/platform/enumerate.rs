@@ -108,6 +108,11 @@ unsafe extern "system" fn collect(hwnd: HWND, windows: LPARAM) -> BOOL {
     true.into()
 }
 
+/// Whether a window would be listed, without working out whose it is.
+pub(super) fn is_application(hwnd: HWND) -> bool {
+    Traits::of(hwnd).is_listed() && !is_ours(hwnd) && !is_shell_surface(hwnd)
+}
+
 /// Remembers the active window while the dock itself has focus.
 #[derive(Default)]
 pub struct WindowLister {
@@ -133,10 +138,10 @@ impl WindowLister {
 
         handles
             .into_iter()
-            .filter(|&hwnd| Traits::of(hwnd).is_listed() && !is_ours(hwnd))
+            .filter(|&hwnd| is_application(hwnd))
             .filter_map(|hwnd| {
                 let title = title(hwnd);
-                if title.is_empty() || is_shell_surface(hwnd) {
+                if title.is_empty() {
                     return None;
                 }
                 Some(RunningWindow {

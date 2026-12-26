@@ -59,7 +59,11 @@ impl Resolver {
         self.resolve(model_id, executable)
     }
 
-    fn resolve(&mut self, id: Option<String>, executable: Option<PathBuf>) -> Option<AppIdentity> {
+    pub(super) fn resolve(
+        &mut self,
+        id: Option<String>,
+        executable: Option<PathBuf>,
+    ) -> Option<AppIdentity> {
         self.known
             .entry((id, executable))
             .or_insert_with_key(|(id, executable)| identify(id.as_deref(), executable.as_deref()))
@@ -113,6 +117,27 @@ fn identify(model_id: Option<&str>, executable: Option<&Path>) -> Option<AppIden
     })
 }
 
+/// Names a Start Menu entry the way `identify` names its windows.
+/// `executable` is given only when the entry simply starts that program.
+pub(super) fn start_menu_identity(
+    model_id: String,
+    name: String,
+    executable: Option<PathBuf>,
+) -> AppIdentity {
+    match executable.filter(|_| model_id != EXPLORER) {
+        Some(path) => AppIdentity {
+            id: format!("exe:{}", path.to_string_lossy().to_lowercase()),
+            name,
+            target: LaunchTarget::Executable(path),
+        },
+        None => AppIdentity {
+            id: format!("app:{}", model_id.to_lowercase()),
+            name,
+            target: LaunchTarget::AppUserModelId(model_id),
+        },
+    }
+}
+
 fn same_path(a: &Path, b: Option<&Path>) -> bool {
     b.is_some_and(|b| a.as_os_str().eq_ignore_ascii_case(b.as_os_str()))
 }
@@ -126,7 +151,7 @@ pub(super) fn shell_item(target: &LaunchTarget) -> windows::core::Result<IShellI
     unsafe { SHCreateItemFromParsingName(&name, None) }
 }
 
-fn property(item: &IShellItem2, key: &PROPERTYKEY) -> Option<String> {
+pub(super) fn property(item: &IShellItem2, key: &PROPERTYKEY) -> Option<String> {
     unsafe { item.GetString(key) }.ok().and_then(take_string)
 }
 
@@ -149,7 +174,7 @@ impl Drop for Process {
 }
 
 /// Executable path and, for packaged processes, the AppUserModelID.
-fn process_details(pid: u32) -> (Option<PathBuf>, Option<String>) {
+pub(super) fn process_details(pid: u32) -> (Option<PathBuf>, Option<String>) {
     let Ok(process) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) })
     else {
         return (None, None);

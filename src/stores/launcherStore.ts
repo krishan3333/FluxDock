@@ -1,0 +1,118 @@
+import { create } from "zustand";
+import { dock, on } from "../services/dock";
+import { launcher } from "../services/launcher";
+import type { LauncherApp } from "../types/ipc";
+import { useDockStore } from "./dockStore";
+import { useIslandStore } from "./islandStore";
+import { dismissPreview } from "./previewStore";
+
+interface LauncherStore {
+  open: boolean;
+  /** The dock itself has the keyboard, after F6 in the launcher. */
+  dockFocused: boolean;
+  /** `null` until the first list arrives. */
+  apps: LauncherApp[] | null;
+  recent: string[];
+  userName: string;
+  picture: string | null;
+  shortcutReady: boolean;
+  /** Something worth telling, such as an application that would not start. */
+  problem: string | null;
+}
+
+export const useLauncherStore = create<LauncherStore>()(() => ({
+  open: false,
+  dockFocused: false,
+  apps: null,
+  recent: [],
+  userName: "",
+  picture: null,
+  shortcutReady: true,
+  problem: null,
+}));
+
+const { getState, setState } = useLauncherStore;
+
+function report(action: Promise<void>) {
+  action.catch((error: unknown) => console.error("Launcher action failed", error));
+}
+
+export function openLauncher() {
+  if (getState().open) return;
+  dismissPreview();
+  useDockStore.getState().closeMenu();
+  useIslandStore.getState().setExpanded(false);
+  setState({ open: true, dockFocused: false, problem: null });
+  report(dock.takeFocus());
+  launcher
+    .state()
+    .then(setState)
+    .catch((error: unknown) => {
+      console.error("Could not list the applications", error);
+      setState({ apps: [], problem: "Your applications could not be listed" });
+    });
+  if (getState().picture === null) void loadPicture();
+}
+
+/** Returns the keyboard to the application that had it, unless told not to. */
+export function closeLauncher(giveBack = true) {
+  if (!getState().open) return;
+  setState({ open: false });
+  report(dock.releaseFocus(giveBack));
+}
+
+/** Moves the keyboard from the launcher to the dock's own buttons. */
+export function focusDock() {
+  if (getState().open) setState({ open: false, dockFocused: true });
+}
+
+export function leaveDock(giveBack = true) {
+  if (!getState().dockFocused) return;
+  setState({ dockFocused: false });
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  report(dock.releaseFocus(giveBack));
+}
+
+/** Someone else has the keyboard, or nobody can see the dock. */
+function loseFocus() {
+  closeLauncher(false);
+  leaveDock(false);
+}
+
+export function toggleLauncher() {
+  if (getState().open) closeLauncher();
+  else openLauncher();
+}
+
+export async function launchFromLauncher(app: LauncherApp) {
+  try {
+    // While FluxDock still has the keyboard, so that Windows lets the new
+    // application take it over.
+    await dock.launch(app.id);
+    closeLauncher(false);
+  } catch (error) {
+    console.error("Could not open", app.name, error);
+    setState({ problem: `${app.name} could not be opened` });
+  }
+}
+
+async function loadPicture() {
+  try {
+    const bytes = await launcher.userPicture();
+    if (bytes.byteLength > 0) setState({ picture: URL.createObjectURL(new Blob([bytes])) });
+  } catch (error) {
+    console.warn("Could not load the account picture", error);
+  }
+}
+
+export async function connectLauncher(): Promise<void> {
+  await Promise.all([
+    on("launcher:toggle", toggleLauncher),
+    on("launcher:close", loseFocus),
+    on("launcher:apps", (apps) => setState({ apps })),
+    on("dock:pressed-outside", loseFocus),
+    on("dock:visibility", (visible) => {
+      if (!visible) loseFocus();
+    }),
+  ]);
+}

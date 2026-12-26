@@ -8,6 +8,7 @@ export interface WindowInfo {
 }
 
 export interface DockApp {
+  /** The application's identifier; one icon per window appends `|handle`. */
   id: string;
   name: string;
   pinned: boolean;
@@ -17,20 +18,129 @@ export interface DockApp {
 
 export interface DockSnapshot {
   apps: DockApp[];
+  /** Applications the user removed from the dock. */
+  hidden: LauncherApp[];
 }
 
+/** What the Dynamic Island shows by itself. */
+export interface IslandPreferences {
+  enabled: boolean;
+  media: boolean;
+  volume: boolean;
+  microphone: boolean;
+  battery: boolean;
+}
+
+/** Ranges and defaults live in `src-tauri/src/settings/dock.rs`. */
 export interface DockPreferences {
   alwaysOnTop: boolean;
-  magnification: boolean;
+  /** Slides out of the way until the pointer reaches the bottom edge. */
+  autoHide: boolean;
+  hideInFullscreen: boolean;
+  alignment: "left" | "center" | "right";
+  /** The display the dock is on; `null` means the primary one. */
+  display: string | null;
+  /** Opens the launcher from anywhere, written like `Ctrl+Alt+Space`. */
+  launcherShortcut: string;
   /** The last duration chosen for the focus timer. */
   timerMinutes: number;
+
+  theme: "system" | "dark" | "light";
+  accentSource: "custom" | "wallpaper";
+  /** Written like `#a78bfa`. */
+  accentColor: string;
+  /** Percent. */
+  transparency: number;
+  blur: boolean;
+  dockLayout: "capsules" | "unified" | "fullWidth";
+  appBackground: boolean;
+  widgetBackground: boolean;
+  islandBackground: boolean;
+  controlBackground: boolean;
+  indicatorStyle: "adaptive" | "dots" | "lines" | "none";
+  iconShadow: boolean;
+  iconSpacing: number;
+  cornerRadius: number;
+  dockSize: number;
+  iconSize: number;
+  bottomMargin: number;
+
+  /** Percent of the normal speed. */
+  animationSpeed: number;
+  /** How far springs overshoot, in percent. */
+  springiness: number;
+  magnification: boolean;
+  /** Percent of the normal icon size. */
+  magnificationScale: number;
+  /** Windows' own setting is respected as well. */
+  reduceMotion: boolean;
+
+  /** The system widgets to show, in order. */
+  widgets: Widget[];
+  island: IslandPreferences;
+  /** Programs that run in the background. */
+  tray: boolean;
+  /** `widgets` always has the same order as this. */
+  places: Places;
+
+  launcherButton: boolean;
+  /** Applications that are open but not pinned. */
+  runningApps: boolean;
+  /** One icon per application rather than one per window. */
+  groupWindows: boolean;
+
+  performanceMode: boolean;
 }
 
-export interface DockState {
-  snapshot: DockSnapshot;
+/** What the desktop around the dock looks like. */
+export interface Surroundings {
+  /** Windows uses its light theme for the taskbar. */
+  light: boolean;
+  /** The wallpaper's main colour, if it has one and something needed it. */
+  wallpaper: string | null;
+  lightBottom: boolean | null;
+}
+
+export interface SettingsState {
+  launchOnStartup: boolean;
+  version: string;
+}
+
+export type Widget = "cpu" | "memory" | "network" | "volume" | "battery" | "clock";
+
+/** A part of the dock that can be moved. */
+export type Piece = Widget | "island" | "launcher" | "apps" | "tray" | "controls";
+
+/** Holds every part once, hidden ones too. The sides are the edges of the screen. */
+export interface Places {
+  left: Piece[];
+  center: Piece[];
+  right: Piece[];
+}
+
+export interface Display {
+  id: string;
+  /** The number Windows Settings shows for it. */
+  number: number;
+  width: number;
+  height: number;
+  primary: boolean;
+  /** The dock is on this one. */
+  current: boolean;
+}
+
+export interface PreferenceSnapshot {
   preferences: DockPreferences;
+  revision: number;
+  resetRevision: number;
+}
+
+export interface DockState extends PreferenceSnapshot {
+  snapshot: DockSnapshot;
   /** False when the desktop behind the dock cannot be blurred natively. */
   nativeBackdrop: boolean;
+  surroundings: Surroundings;
+  displays: Display[];
 }
 
 /** A shape the dock occupies, in physical pixels relative to its window. */
@@ -93,3 +203,117 @@ export interface IslandState {
   media: Media | null;
   timer: FocusTimer;
 }
+
+/** Where a live preview goes, in physical pixels relative to the dock window. */
+export interface Preview {
+  handle: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+export interface LauncherApp {
+  id: string;
+  name: string;
+}
+
+export interface LauncherState {
+  apps: LauncherApp[];
+  /** Identifiers, latest first. */
+  recent: string[];
+  userName: string;
+  /** False while another program holds the global shortcut. */
+  shortcutReady: boolean;
+}
+
+export interface Metrics {
+  /** Percent of all processors together. */
+  cpu: number;
+  memory: number;
+  /** Bytes. */
+  memoryUsed: number;
+  memoryTotal: number;
+}
+
+export interface Network {
+  kind: "wifi" | "ethernet" | "cellular" | "other";
+  name: string;
+  /** False when connected to a network that leads nowhere. */
+  internet: boolean;
+  /** Bars from 0 to 5, for radios. */
+  signal: number | null;
+}
+
+/** How the user likes dates and times written. */
+export interface ClockFormat {
+  locale: string;
+  hour24: boolean;
+}
+
+export interface SystemState {
+  /** `null` when offline. */
+  network: Network | null;
+  /** `null` on computers without one. */
+  battery: Battery | null;
+  region: ClockFormat;
+}
+
+export type SystemPage =
+  | "account"
+  | "battery"
+  | "bluetooth"
+  | "dateTime"
+  | "location"
+  | "mixer"
+  | "network"
+  | "notifications"
+  | "quickSettings"
+  | "sound"
+  | "taskManager"
+  | "wifi";
+
+export interface WifiNetwork {
+  name: string;
+  /** From 0 to 5. */
+  bars: number;
+  /** It needs a password. */
+  secure: boolean;
+  /** Windows can join it without asking for anything. */
+  known: boolean;
+  connected: boolean;
+}
+
+/** Whether each is on; `null` for ones the computer does not have. */
+export interface Radios {
+  wifi: boolean | null;
+  bluetooth: boolean | null;
+}
+
+export interface BatteryDetails {
+  charging: boolean;
+  /** Windows is saving energy. */
+  saver: boolean;
+  /** `null` until Windows can tell, and while plugged in. */
+  secondsLeft: number | null;
+}
+
+/** A program that keeps an icon in the notification area. */
+export interface TrayApp {
+  id: string;
+  name: string;
+  /** What the program says when the mouse rests on its icon. */
+  tip: string;
+  /** The id of its picture, which changes when the picture does. */
+  icon: string;
+  running: boolean;
+  /** Clicks reach the program, which then shows its own menu. */
+  live: boolean;
+}
+
+export type TrayClick = "left" | "double" | "right";

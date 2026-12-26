@@ -11,13 +11,23 @@ pub enum Error {
     #[error("Could not access a file: {0}")]
     Io(#[from] std::io::Error),
     #[error("Could not encode an icon: {0}")]
-    Icon(#[from] png::EncodingError),
+    Encoding(#[from] png::EncodingError),
+    #[error("Could not read an icon: {0}")]
+    Icon(String),
+    #[error("That setting is not valid: {0}")]
+    Preference(#[from] serde_json::Error),
+    #[error("That shortcut cannot be used")]
+    Shortcut,
+    #[error("Another program already uses that shortcut")]
+    ShortcutTaken,
     #[error("The application is not in the dock")]
     UnknownApp,
     #[error("The window no longer exists")]
     WindowGone,
-    #[error("Windows did not allow the window to be changed")]
+    #[error("Windows did not allow the change")]
     Refused,
+    #[error("Windows does not remember that network")]
+    UnknownNetwork,
 }
 
 /// Commands report errors to the UI as plain text.

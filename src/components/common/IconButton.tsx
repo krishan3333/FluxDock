@@ -18,7 +18,7 @@ export function IconButton(props: IconButtonProps) {
       type="button"
       aria-label={label}
       disabled={disabled}
-      className={`pointer-events-auto grid shrink-0 place-items-center rounded-full transition duration-150 enabled:hover:bg-white/10 enabled:active:scale-90 disabled:opacity-35 ${className}`}
+      className={`pointer-events-auto grid shrink-0 place-items-center rounded-full transition duration-150 enabled:hover:bg-tint/10 enabled:active:scale-90 disabled:opacity-35 ${className}`}
       onClick={onClick}
     >
       <Icon size={size} strokeWidth={1.75} fill={filled ? "currentColor" : "none"} />

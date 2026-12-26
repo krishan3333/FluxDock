@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use super::LauncherApp;
+
 /// How an application is started.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind", content = "value")]
@@ -39,6 +41,7 @@ pub struct RunningWindow {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DockApp {
+    /// The application's identifier; one icon per window appends `|handle`.
     pub id: String,
     pub name: String,
     pub pinned: bool,
@@ -52,4 +55,6 @@ pub struct DockApp {
 #[serde(rename_all = "camelCase")]
 pub struct DockSnapshot {
     pub apps: Vec<DockApp>,
+    /// Applications the user removed from the dock, by name.
+    pub hidden: Vec<LauncherApp>,
 }

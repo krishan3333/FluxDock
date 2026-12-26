@@ -5,7 +5,7 @@ export function Artwork({ size, radius }: { size: number; radius: number }) {
   const artwork = useIslandStore((state) => state.artwork);
   return (
     <div
-      className="text-ink-muted grid shrink-0 place-items-center overflow-hidden bg-white/8"
+      className="text-ink-muted grid shrink-0 place-items-center overflow-hidden bg-tint/8"
       style={{ width: size, height: size, borderRadius: radius }}
     >
       {artwork ? (

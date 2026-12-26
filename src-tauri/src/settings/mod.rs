@@ -1,5 +1,10 @@
 //! Preferences, stored as readable JSON in the user's roaming profile.
 
+mod dock;
+mod places;
+mod shortcut;
+pub mod window;
+
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -9,32 +14,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::applications::AppIdentity;
 
-/// The preferences the user can change from the dock's own menu.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct DockPreferences {
-    pub always_on_top: bool,
-    pub magnification: bool,
-    /// The last duration chosen for the focus timer.
-    pub timer_minutes: u32,
-}
-
-impl Default for DockPreferences {
-    fn default() -> Self {
-        Self {
-            always_on_top: true,
-            magnification: true,
-            timer_minutes: 25,
-        }
-    }
-}
+pub use dock::{DockPreferences, Theme};
+pub use shortcut::Shortcut;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Preferences {
+    #[serde(deserialize_with = "dock::lenient")]
     pub dock: DockPreferences,
     /// `None` until the first run has chosen the initial pins.
     pub pinned: Option<Vec<AppIdentity>>,
+    /// Applications the user does not want to see in the dock.
+    pub excluded: Vec<AppIdentity>,
+    /// Applications started from FluxDock, latest first.
+    pub recent: Vec<String>,
 }
 
 pub struct PreferenceStore {
@@ -82,7 +75,7 @@ impl PreferenceStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::applications::LaunchTarget;
+    use crate::{applications::LaunchTarget, system::Widget};
 
     fn store(name: &str) -> (PathBuf, PreferenceStore) {
         let directory =
@@ -99,9 +92,15 @@ mod tests {
         let preferences = Preferences {
             dock: DockPreferences {
                 always_on_top: false,
-                magnification: true,
                 timer_minutes: 40,
+                theme: Theme::Light,
+                launcher_shortcut: "Ctrl+Win+K".into(),
+                display: Some("second".into()),
+                widgets: vec![Widget::Cpu, Widget::Clock],
+                ..Default::default()
             },
+            excluded: Vec::new(),
+            recent: vec!["exe:c:\\é.exe".into()],
             pinned: Some(vec![AppIdentity {
                 id: "exe:c:\\é.exe".into(),
                 name: "É".into(),
@@ -129,6 +128,8 @@ mod tests {
         let parsed: Preferences =
             serde_json::from_str(r#"{"dock":{"alwaysOnTop":false}}"#).unwrap();
         assert!(!parsed.dock.always_on_top && parsed.dock.magnification);
-        assert!(parsed.pinned.is_none());
+        assert!(parsed.pinned.is_none() && parsed.recent.is_empty());
+        assert_eq!(parsed.dock.widgets, Widget::DEFAULT);
+        assert!(parsed.dock.launcher_shortcut.parse::<Shortcut>().is_ok());
     }
 }

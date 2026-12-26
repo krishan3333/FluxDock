@@ -1,5 +1,4 @@
-import type { FocusTimer, Media } from "../types/ipc";
-import { DOCK_HEIGHT } from "./layout";
+import type { FocusTimer, IslandPreferences, Media } from "../types/ipc";
 
 /** Short-lived news, most important first. */
 export const GLANCES = ["volume", "microphone", "battery"] as const;
@@ -15,6 +14,8 @@ export interface IslandInputs {
   media: Media | null;
   /** Music is playing, or was a moment ago. */
   listening: boolean;
+  /** What the user wants to see here. */
+  shows: IslandPreferences;
 }
 
 export function timerIsActive({ phase }: FocusTimer): boolean {
@@ -26,14 +27,14 @@ export function timerIsActive({ phase }: FocusTimer): boolean {
  * replacing them: nothing is remembered here, so when the news times out the
  * activity underneath is simply what remains.
  */
-export function islandMode({ expanded, glances, timer, media, listening }: IslandInputs): IslandMode {
+export function islandMode({ expanded, glances, timer, media, listening, shows }: IslandInputs): IslandMode {
   if (expanded) return "expanded";
-  const glance = GLANCES.find((kind) => glances.includes(kind));
+  const glance = GLANCES.find((kind) => glances.includes(kind) && shows[kind]);
   if (glance) return glance;
   if (timer.phase === "finished") return "finished";
-  if (media?.playing) return "media";
+  if (media?.playing && shows.media) return "media";
   if (timerIsActive(timer)) return "timer";
-  if (media && listening) return "media";
+  if (media && listening && shows.media) return "media";
   return "idle";
 }
 
@@ -62,7 +63,7 @@ export interface IslandSize {
 export function islandSize(
   mode: IslandMode,
   { timer, media }: Pick<IslandInputs, "timer" | "media">,
-  { hasVolume, microphoneMuted }: { hasVolume: boolean; microphoneMuted: boolean },
+  { hasVolume, microphoneMuted, height }: { hasVolume: boolean; microphoneMuted: boolean; height: number },
 ): IslandSize {
   switch (mode) {
     case "expanded": {
@@ -74,11 +75,11 @@ export function islandSize(
       return { width: EXPANDED_WIDTH, height: content + EXPANDED_PADDING * 2 };
     }
     case "idle":
-      return { width: (hasVolume ? 92 : DOCK_HEIGHT) + (microphoneMuted ? 24 : 0), height: DOCK_HEIGHT };
+      return { width: (hasVolume ? 92 : height) + (microphoneMuted ? 24 : 0), height };
     case "media":
-      return { width: timerIsActive(timer) ? 308 : 244, height: DOCK_HEIGHT };
+      return { width: timerIsActive(timer) ? 308 : 244, height };
     default:
-      return { width: WIDTHS[mode], height: DOCK_HEIGHT };
+      return { width: WIDTHS[mode], height };
   }
 }
 

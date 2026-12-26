@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { CAPSULE_PADDING, MAX_SCALE } from "../utils/layout";
+import { CAPSULE_PADDING } from "../utils/layout";
 import { magnify } from "./magnify";
 
+const MAX_SCALE = 1.3;
 const row = { count: 8, slot: 44, icon: 32, maxScale: MAX_SCALE };
 const at = (pointer: number | null, index: number) => magnify({ ...row, pointer, index });
 

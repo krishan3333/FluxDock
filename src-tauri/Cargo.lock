@@ -920,6 +920,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-single-instance",
  "thiserror 2.0.24",
+ "webview2-com",
  "windows",
  "windows-core",
  "windows-future",

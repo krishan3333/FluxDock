@@ -3,12 +3,13 @@
 use std::{
     fs::{self, File, OpenOptions},
     io::Write,
-    path::Path,
+    path::{Path, PathBuf},
     sync::Mutex,
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 use log::{LevelFilter, Log, Metadata, Record};
+
+use crate::platform::user;
 
 const MAX_BYTES: u64 = 512 * 1024;
 
@@ -25,10 +26,12 @@ impl Log for FileLogger {
         if !self.enabled(record.metadata()) {
             return;
         }
-        let seconds = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0.0, |elapsed| elapsed.as_secs_f64());
-        let line = format!("{seconds:.3} {:<5} {}\n", record.level(), record.args());
+        let line = format!(
+            "{} {:<5} {}\n",
+            user::local_time(),
+            record.level(),
+            record.args()
+        );
         if cfg!(debug_assertions) {
             eprint!("{line}");
         }
@@ -40,6 +43,10 @@ impl Log for FileLogger {
     fn flush(&self) {}
 }
 
+pub fn path(directory: &Path) -> PathBuf {
+    directory.join("fluxdock.log")
+}
+
 /// Failing to log must never stop the dock, so problems are only printed.
 pub fn init(directory: &Path) {
     if let Err(error) = try_init(directory) {
@@ -49,7 +56,7 @@ pub fn init(directory: &Path) {
 
 fn try_init(directory: &Path) -> std::io::Result<()> {
     fs::create_dir_all(directory)?;
-    let path = directory.join("fluxdock.log");
+    let path = path(directory);
     if fs::metadata(&path).is_ok_and(|data| data.len() > MAX_BYTES) {
         fs::rename(&path, directory.join("fluxdock.old.log"))?;
     }

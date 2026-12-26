@@ -38,6 +38,8 @@ impl Region {
 pub struct HitRegions {
     window: AtomicI64,
     regions: Mutex<Vec<Region>>,
+    /// Where the pointer keeps an auto-hiding dock out, or brings it back.
+    near: Mutex<Option<Region>>,
 }
 
 impl HitRegions {
@@ -49,8 +51,16 @@ impl HitRegions {
         Some(self.window.load(Ordering::Acquire)).filter(|&handle| handle != 0)
     }
 
-    pub fn set(&self, regions: Vec<Region>) {
+    pub fn set(&self, regions: Vec<Region>, near: Option<Region>) {
         *self.regions.lock().unwrap_or_else(PoisonError::into_inner) = regions;
+        *self.near.lock().unwrap_or_else(PoisonError::into_inner) = near;
+    }
+
+    pub fn is_near(&self, x: f32, y: f32) -> bool {
+        self.near
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some_and(|zone| zone.contains(x, y))
     }
 
     pub fn contains(&self, x: f32, y: f32) -> bool {
@@ -80,7 +90,15 @@ mod tests {
     #[test]
     fn rounded_corners_and_gaps_are_click_through() {
         let hits = HitRegions::default();
-        hits.set(vec![region(0.0), region(108.0)]);
+        let bottom = Region {
+            y: 638.0,
+            height: 2.0,
+            radius: 0.0,
+            ..region(0.0)
+        };
+        hits.set(vec![region(0.0), region(108.0)], Some(bottom));
+        assert!(hits.is_near(0.5, 639.5) && !hits.contains(0.5, 639.5));
+        assert!(!hits.is_near(50.0, 78.0));
         assert!(hits.contains(50.0, 78.0));
         assert!(hits.contains(50.0, 50.0)); // Top edge.
         assert!(hits.contains(0.5, 78.0)); // Left edge.

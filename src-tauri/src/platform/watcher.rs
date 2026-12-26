@@ -18,13 +18,19 @@ use windows::{
         Security::TOKEN_QUERY,
         System::{
             LibraryLoader::GetModuleHandleW,
-            Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION},
+            Threading::{
+                GetCurrentProcessId, OpenProcess, OpenProcessToken,
+                PROCESS_QUERY_LIMITED_INFORMATION,
+            },
         },
         UI::{
             Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK},
             Input::{
                 GetRawInputData,
-                KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON},
+                KeyboardAndMouse::{
+                    GetAsyncKeyState, RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS,
+                    MOD_NOREPEAT, VK_LBUTTON,
+                },
                 RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER,
                 RIDEV_INPUTSINK, RIDEV_REMOVE, RID_INPUT,
             },
@@ -32,29 +38,43 @@ use windows::{
                 CreateWindowExW, DefWindowProcW, DispatchMessageW, GetAncestor, GetCursorPos,
                 GetForegroundWindow, GetMessageW, GetWindowRect, GetWindowThreadProcessId,
                 IsWindowVisible, KillTimer, PostMessageW, RegisterClassW, RegisterWindowMessageW,
-                SetTimer, TranslateMessage, CHILDID_SELF, EVENT_OBJECT_CLOAKED,
+                SendMessageW, SetTimer, TranslateMessage, CHILDID_SELF, EVENT_OBJECT_CLOAKED,
                 EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE,
                 EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND,
                 EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, GA_ROOT, MSG, OBJID_WINDOW,
                 PBT_APMRESUMEAUTOMATIC, PBT_POWERSETTINGCHANGE, RI_MOUSE_LEFT_BUTTON_DOWN,
                 RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_DOWN, WINEVENT_OUTOFCONTEXT,
-                WINEVENT_SKIPOWNPROCESS, WM_APP, WM_DISPLAYCHANGE, WM_INPUT, WM_POWERBROADCAST,
-                WM_SETTINGCHANGE, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
+                WINEVENT_SKIPOWNPROCESS, WM_APP, WM_DISPLAYCHANGE, WM_HOTKEY, WM_INPUT,
+                WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_TIMECHANGE, WM_TIMER, WNDCLASSW,
+                WS_EX_TOOLWINDOW, WS_POPUP,
             },
         },
     },
 };
 
 use super::{
-    com::ComGuard, enumerate::WindowLister, fullscreen, handle, hit_test::HitRegions, hwnd, power,
+    com::ComGuard,
+    enumerate::{is_ours, WindowLister},
+    fullscreen, handle,
+    hit_test::HitRegions,
+    hwnd,
+    metrics::Sampler,
+    power,
 };
-use crate::{applications::RunningWindow, island::Battery, utils::Result};
+use crate::{
+    applications::RunningWindow,
+    island::Battery,
+    settings::Shortcut,
+    system::Metrics,
+    utils::{Error, Result},
+};
 
 const SCAN_TIMER: usize = 1;
 const SCREEN_TIMER: usize = 2;
 const POINTER_TIMER: usize = 3;
 const FULLSCREEN_TIMER: usize = 4;
 const SETTLE_TIMER: usize = 5;
+const METRICS_TIMER: usize = 6;
 
 /// Long enough to merge the burst of events a new window causes, short enough
 /// that the active indicator still feels immediate.
@@ -63,8 +83,56 @@ const SCREEN_DELAY_MS: u32 = 250;
 const POINTER_INTERVAL_MS: u32 = 100;
 const FULLSCREEN_DELAY_MS: u32 = 120;
 const SETTLE_DELAY_MS: u32 = 10;
+/// The first reading comes sooner, so the widgets are not empty for long.
+const FIRST_METRICS_MS: u32 = 400;
+const METRICS_INTERVAL_MS: u32 = 2000;
 
 const CHECK_POINTER: u32 = WM_APP + 1;
+const SET_MONITORING: u32 = WM_APP + 2;
+const RESERVE_SHORTCUT: u32 = WM_APP + 3;
+const CHECK_FOREGROUND: u32 = WM_APP + 4;
+const FINISH_SHORTCUT: u32 = WM_APP + 5;
+
+type Binding = (i32, Shortcut);
+
+/// Keep the original Windows registration throughout the disk write. Otherwise
+/// another process could take it before a failed write can be rolled back.
+#[derive(Default)]
+struct Shortcuts {
+    active: Cell<Option<Binding>>,
+    pending: Cell<Option<Binding>>,
+}
+
+impl Shortcuts {
+    fn reserve(&self, shortcut: Shortcut, register: impl FnOnce(i32) -> bool) -> bool {
+        if self.pending.get().is_some() {
+            return false;
+        }
+        if self.active.get().is_some_and(|(_, key)| key == shortcut) {
+            return true;
+        }
+        let id = if matches!(self.active.get(), Some((1, _))) {
+            2
+        } else {
+            1
+        };
+        if !register(id) {
+            return false;
+        }
+        self.pending.set(Some((id, shortcut)));
+        true
+    }
+
+    /// Returns the registration to release, if any.
+    fn finish(&self, saved: bool) -> Option<i32> {
+        let candidate = self.pending.take()?;
+        if saved {
+            self.active.replace(Some(candidate)).map(|(id, _)| id)
+        } else {
+            Some(candidate.0)
+        }
+    }
+}
 
 pub enum ShellEvent {
     /// Open application windows, topmost first.
@@ -74,12 +142,21 @@ pub enum ShellEvent {
     PointerEntered,
     PointerLeft,
     PressedOutside,
+    /// The pointer came close to an auto-hiding dock, or went away again.
+    Near(bool),
     /// A fullscreen application came to the front or left it.
     Fullscreen(bool),
     /// The battery level or the charger may have changed.
     Battery(Battery),
     /// The computer woke from sleep.
     Resumed,
+    /// Another application came to the front.
+    Activated,
+    Metrics(Metrics),
+    /// The user changed the clock or the time zone.
+    ClockChanged,
+    /// The launcher's global shortcut was pressed.
+    Shortcut,
 }
 
 type Handler = Box<dyn Fn(ShellEvent)>;
@@ -92,11 +169,17 @@ struct Context {
     lister: RefCell<WindowLister>,
     scan_pending: Cell<bool>,
     inside: Cell<bool>,
+    near: Cell<bool>,
     settle_pending: Cell<bool>,
     fullscreen: Cell<bool>,
     fullscreen_pending: Cell<bool>,
+    shortcuts: Shortcuts,
+    /// Present while the load widgets are on screen.
+    sampler: RefCell<Option<Sampler>>,
     /// Follows the active application's windows as they move and resize.
     location_hook: Cell<HWINEVENTHOOK>,
+    /// The process that hook belongs to.
+    followed: Cell<u32>,
 }
 
 thread_local! {
@@ -119,9 +202,54 @@ pub struct Watcher {
 impl Watcher {
     /// Re-evaluates the pointer after the dock's shapes changed under it.
     pub fn check_pointer(self) {
+        self.post(CHECK_POINTER, 0);
+    }
+
+    /// Looks at the active application again, after the dock changed monitor or
+    /// brought a window forward itself, which Windows may not announce.
+    pub fn check_foreground(self) {
+        self.post(CHECK_FOREGROUND, 0);
+    }
+
+    /// Starts or stops measuring processor and memory load.
+    pub fn set_monitoring(self, on: bool) {
+        self.post(SET_MONITORING, usize::from(on));
+    }
+
+    /// Replaces the global shortcut. The previous one is kept if this fails.
+    pub fn with_shortcut(
+        self,
+        shortcut: Shortcut,
+        save: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        // Shortcuts belong to the thread that registers them. This waits for
+        // the answer.
+        let registered = unsafe {
+            SendMessageW(
+                hwnd(self.window),
+                RESERVE_SHORTCUT,
+                Some(WPARAM(shortcut.modifiers as usize)),
+                Some(LPARAM(shortcut.key as isize)),
+            )
+        };
+        if registered.0 != 1 {
+            return Err(Error::ShortcutTaken);
+        }
+        let result = save();
+        unsafe {
+            SendMessageW(
+                hwnd(self.window),
+                FINISH_SHORTCUT,
+                Some(WPARAM(usize::from(result.is_ok()))),
+                None,
+            );
+        }
+        result
+    }
+
+    fn post(self, message: u32, value: usize) {
         let window = hwnd(self.window);
-        if let Err(error) =
-            unsafe { PostMessageW(Some(window), CHECK_POINTER, WPARAM(0), LPARAM(0)) }
+        if let Err(error) = unsafe { PostMessageW(Some(window), message, WPARAM(value), LPARAM(0)) }
         {
             log::warn!("The watcher is not responding: {error}");
         }
@@ -191,10 +319,14 @@ fn start(regions: Arc<HitRegions>, handler: Handler) -> windows::core::Result<HW
                 lister: RefCell::default(),
                 scan_pending: Cell::new(false),
                 inside: Cell::new(false),
+                near: Cell::new(false),
                 settle_pending: Cell::new(false),
                 fullscreen: Cell::new(false),
                 fullscreen_pending: Cell::new(false),
+                shortcuts: Shortcuts::default(),
+                sampler: RefCell::default(),
                 location_hook: Cell::default(),
+                followed: Cell::new(0),
             });
         });
         Ok(window)
@@ -224,8 +356,14 @@ fn run() {
         (EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE),
         (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
     ];
-    let flags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
     let hooks = ranges.map(|(first, last)| {
+        // When the dock brings a window forward, Windows counts that as the
+        // dock's own event, so those must not be skipped.
+        let flags = if first == EVENT_SYSTEM_FOREGROUND {
+            WINEVENT_OUTOFCONTEXT
+        } else {
+            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS
+        };
         let hook = unsafe { SetWinEventHook(first, last, None, Some(on_event), 0, 0, flags) };
         if hook.is_invalid() {
             log::error!("Could not watch window events {first:#x}-{last:#x}");
@@ -275,7 +413,12 @@ unsafe extern "system" fn on_event(
         match event {
             // Not worth a scan: the list does not show positions.
             EVENT_OBJECT_LOCATIONCHANGE => return context.schedule_fullscreen_check(),
-            EVENT_SYSTEM_FOREGROUND => context.foreground_changed(),
+            // The launcher takes the keyboard; that is not another application.
+            EVENT_SYSTEM_FOREGROUND if is_ours(window) => return,
+            EVENT_SYSTEM_FOREGROUND => {
+                context.foreground_changed();
+                (context.handler)(ShellEvent::Activated);
+            }
             _ => {}
         }
         context.schedule_scan();
@@ -288,16 +431,54 @@ unsafe extern "system" fn window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    with_context(|context| context.handle(message, wparam, lparam));
+    let mut answer = None;
+    with_context(|context| answer = context.handle(message, wparam, lparam));
+    if let Some(answer) = answer {
+        return LRESULT(answer);
+    }
     // Raw input in particular must reach the default handler to be released.
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
 }
 
 impl Context {
     /// May be re-entered while the shell is being queried, so it only touches
-    /// cells and never holds a borrow across a call.
-    fn handle(&self, message: u32, wparam: WPARAM, lparam: LPARAM) {
+    /// cells and never holds a borrow across a call. Returns an answer only to
+    /// messages that expect one.
+    fn handle(&self, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
         match message {
+            RESERVE_SHORTCUT => {
+                let shortcut = Shortcut {
+                    modifiers: wparam.0 as u32,
+                    key: lparam.0 as u32,
+                };
+                let reserved = self.shortcuts.reserve(shortcut, |id| {
+                    let modifiers = HOT_KEY_MODIFIERS(shortcut.modifiers) | MOD_NOREPEAT;
+                    unsafe { RegisterHotKey(Some(self.window), id, modifiers, shortcut.key) }
+                        .inspect_err(|error| log::warn!("Could not register the shortcut: {error}"))
+                        .is_ok()
+                });
+                return Some(reserved.into());
+            }
+            FINISH_SHORTCUT => {
+                if let Some(id) = self.shortcuts.finish(wparam.0 != 0) {
+                    if let Err(error) = unsafe { UnregisterHotKey(Some(self.window), id) } {
+                        log::error!("Could not release shortcut {id}: {error}");
+                    }
+                }
+                return Some(1);
+            }
+            WM_HOTKEY
+                if self
+                    .shortcuts
+                    .active
+                    .get()
+                    .is_some_and(|(id, _)| id == wparam.0 as i32) =>
+            {
+                (self.handler)(ShellEvent::Shortcut)
+            }
+            WM_TIMECHANGE => (self.handler)(ShellEvent::ClockChanged),
+            SET_MONITORING => self.set_monitoring(wparam.0 != 0),
+            CHECK_FOREGROUND => self.foreground_changed(),
             WM_INPUT => {
                 self.update_pointer();
                 self.settle_pointer();
@@ -322,9 +503,12 @@ impl Context {
                     self.settle_pending.set(false);
                     self.update_pointer();
                 }
+                METRICS_TIMER => self.measure(),
                 FULLSCREEN_TIMER => {
                     self.stop_timer(FULLSCREEN_TIMER);
                     self.fullscreen_pending.set(false);
+                    self.watch_elevated_foreground();
+                    self.follow_foreground();
                     self.check_fullscreen();
                 }
                 _ => {}
@@ -345,6 +529,25 @@ impl Context {
                 self.schedule_scan();
             }
             _ => {}
+        }
+        None
+    }
+
+    fn set_monitoring(&self, on: bool) {
+        if on {
+            self.sampler.replace(Some(Sampler::start()));
+            self.start_timer(METRICS_TIMER, FIRST_METRICS_MS);
+        } else {
+            self.sampler.take();
+            self.stop_timer(METRICS_TIMER);
+        }
+    }
+
+    fn measure(&self) {
+        self.start_timer(METRICS_TIMER, METRICS_INTERVAL_MS);
+        let metrics = self.sampler.borrow_mut().as_mut().and_then(Sampler::sample);
+        if let Some(metrics) = metrics {
+            (self.handler)(ShellEvent::Metrics(metrics));
         }
     }
 
@@ -385,12 +588,21 @@ impl Context {
     }
 
     fn update_pointer(&self) {
-        let inside = self.pointer_is_inside();
+        let pointer = self.pointer_in_dock_window();
+        let inside = pointer.is_some_and(|(x, y)| self.regions.contains(x, y));
+        let near = pointer.is_some_and(|(x, y)| self.regions.is_near(x, y));
+        let dragging = || unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } < 0;
+        // Selecting text down to the edge should not bring the dock up, nor
+        // should dragging an icon away from the dock hide it.
+        if near != self.near.get() && !dragging() {
+            self.near.set(near);
+            (self.handler)(ShellEvent::Near(near));
+        }
         if inside == self.inside.get() {
             return;
         }
         // Dragging an icon may briefly leave the dock; let the drag finish.
-        if !inside && unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } < 0 {
+        if !inside && dragging() {
             return;
         }
         self.inside.set(inside);
@@ -401,10 +613,8 @@ impl Context {
         });
     }
 
-    fn pointer_is_inside(&self) -> bool {
-        let Some(dock) = self.regions.window().map(hwnd) else {
-            return false;
-        };
+    fn pointer_in_dock_window(&self) -> Option<(f32, f32)> {
+        let dock = self.regions.window().map(hwnd)?;
         let mut pointer = POINT::default();
         let mut frame = RECT::default();
         let located = unsafe {
@@ -412,34 +622,48 @@ impl Context {
                 && GetCursorPos(&mut pointer).is_ok()
                 && GetWindowRect(dock, &mut frame).is_ok()
         };
-        located
-            && self.regions.contains(
+        located.then(|| {
+            (
                 (pointer.x - frame.left) as f32 + 0.5,
                 (pointer.y - frame.top) as f32 + 0.5,
             )
+        })
     }
 
+    /// Windows announces a new active window before it answers with it, so the
+    /// timer starts again and everything is looked up once that has settled.
     fn foreground_changed(&self) {
-        self.watch_elevated_foreground();
-        self.follow_foreground();
-        self.schedule_fullscreen_check();
+        self.fullscreen_pending.set(true);
+        self.start_timer(FULLSCREEN_TIMER, FULLSCREEN_DELAY_MS);
     }
 
     /// Location events also fire for every mouse movement, so they are only
     /// requested from the active application rather than the whole desktop.
     fn follow_foreground(&self) {
         let mut pid = 0;
-        let previous = unsafe {
-            GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid));
-            let event = EVENT_OBJECT_LOCATIONCHANGE;
-            let flags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
-            // Process 0 would mean every process.
-            self.location_hook.replace(if pid == 0 {
-                HWINEVENTHOOK::default()
-            } else {
-                SetWinEventHook(event, event, None, Some(on_event), pid, 0, flags)
-            })
+        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+        // Process 0 would mean every process, and the dock's own do not matter.
+        if [0, unsafe { GetCurrentProcessId() }, self.followed.get()].contains(&pid) {
+            return;
+        }
+        let event = EVENT_OBJECT_LOCATIONCHANGE;
+        let hook = unsafe {
+            SetWinEventHook(
+                event,
+                event,
+                None,
+                Some(on_event),
+                pid,
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            )
         };
+        if hook.is_invalid() {
+            log::warn!("Could not follow the active application");
+            return;
+        }
+        self.followed.set(pid);
+        let previous = self.location_hook.replace(hook);
         if !previous.is_invalid() {
             unsafe {
                 let _ = UnhookWinEvent(previous);
@@ -454,7 +678,8 @@ impl Context {
     }
 
     fn check_fullscreen(&self) {
-        let Some(fullscreen) = fullscreen::foreground_is_fullscreen() else {
+        let dock = self.regions.window().map(hwnd);
+        let Some(fullscreen) = dock.and_then(fullscreen::covers_monitor_of) else {
             return;
         };
         if self.fullscreen.replace(fullscreen) == fullscreen {
@@ -512,5 +737,60 @@ fn is_elevated(window: HWND) -> bool {
         }
         let _ = CloseHandle(process);
         !readable
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "Windows integration: temporarily reserves Ctrl+Alt+Shift+F23 and F24"]
+    fn windows_releases_the_candidate_when_saving_fails() {
+        let window = start(Arc::default(), Box::new(|_| {})).unwrap();
+        let watcher = Watcher {
+            window: handle(window),
+        };
+        let old: Shortcut = "Ctrl+Alt+Shift+F23".parse().unwrap();
+        let new: Shortcut = "Ctrl+Alt+Shift+F24".parse().unwrap();
+        watcher.with_shortcut(old, || Ok(())).unwrap();
+        let result = watcher.with_shortcut(new, || {
+            Err(std::io::Error::other("simulated save failure").into())
+        });
+        assert!(matches!(result, Err(Error::Io(_))));
+        // Probe the OS directly. The old key is still taken, the new key is free.
+        unsafe {
+            let modifiers = HOT_KEY_MODIFIERS(old.modifiers) | MOD_NOREPEAT;
+            assert!(RegisterHotKey(None, 3, modifiers, old.key).is_err());
+            RegisterHotKey(None, 3, modifiers, new.key).unwrap();
+            UnregisterHotKey(None, 3).unwrap();
+            UnregisterHotKey(Some(window), 1).unwrap();
+            windows::Win32::UI::WindowsAndMessaging::DestroyWindow(window).unwrap();
+        }
+    }
+
+    #[test]
+    fn failed_save_releases_only_the_candidate() {
+        let keys = Shortcuts::default();
+        let first = "Ctrl+K".parse().unwrap();
+        let next = "Alt+Space".parse().unwrap();
+        assert!(keys.reserve(first, |id| id == 1));
+        assert_eq!(keys.finish(true), None);
+        assert!(keys.reserve(next, |id| id == 2));
+        assert_eq!(keys.active.get(), Some((1, first)));
+        assert_eq!(keys.finish(false), Some(2));
+        assert_eq!(keys.active.get(), Some((1, first)));
+        assert!(!keys.reserve(next, |_| false));
+        assert!(keys.reserve(next, |id| id == 2));
+        assert_eq!(keys.finish(true), Some(1));
+        assert_eq!(keys.active.get(), Some((2, next)));
+    }
+
+    #[test]
+    fn failed_save_without_a_previous_binding_leaves_none() {
+        let keys = Shortcuts::default();
+        assert!(keys.reserve("Ctrl+K".parse().unwrap(), |_| true));
+        assert_eq!(keys.finish(false), Some(1));
+        assert_eq!(keys.active.get(), None);
     }
 }

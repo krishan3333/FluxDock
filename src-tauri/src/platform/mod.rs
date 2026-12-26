@@ -2,18 +2,32 @@
 //! types exposed here and never calls the Win32 or WinRT APIs itself.
 
 pub mod actions;
+pub mod apps_folder;
 pub mod audio;
 pub mod backdrop;
 mod com;
 mod enumerate;
 mod fullscreen;
 pub mod hit_test;
-pub mod icons;
+pub mod icon_worker;
+mod icons;
 pub mod identity;
 pub mod media;
-mod power;
+mod metrics;
+pub mod network;
+pub mod notice;
+pub mod notify_area;
+pub mod power;
+mod registry;
 pub mod screen;
+pub mod startup;
+pub mod theme;
+pub mod thumbnails;
+pub mod tray_apps;
+pub mod user;
 pub mod watcher;
+pub mod webview;
+pub mod wifi;
 
 use windows::Win32::Foundation::HWND;
 

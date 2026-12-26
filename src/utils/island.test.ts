@@ -26,8 +26,9 @@ const media = (playing: boolean): Media => ({
   durationMs: 60_000,
   rate: 1,
 });
+const shows = { enabled: true, media: true, volume: true, microphone: true, battery: true };
 const mode = (inputs: Partial<IslandInputs>) =>
-  islandMode({ expanded: false, glances: [], timer: timer("idle"), media: null, listening: false, ...inputs });
+  islandMode({ expanded: false, glances: [], timer: timer("idle"), media: null, listening: false, shows, ...inputs });
 
 describe("island priorities", () => {
   it("returns to the ongoing activity once news times out", () => {
@@ -41,6 +42,13 @@ describe("island priorities", () => {
   it("shows the most important news first and keeps the rest", () => {
     expect(mode({ glances: ["battery", "volume"] })).toBe("volume");
     expect(mode({ glances: ["battery"] })).toBe("battery");
+  });
+
+  it("leaves out what the user does not want to see", () => {
+    const quiet = { ...shows, volume: false, media: false };
+    expect(mode({ shows: quiet, glances: ["volume", "battery"] })).toBe("battery");
+    expect(mode({ shows: quiet, media: media(true), listening: true })).toBe("idle");
+    expect(mode({ shows: quiet, media: media(true), timer: timer("running") })).toBe("timer");
   });
 
   it("never interrupts the expanded controls", () => {
@@ -60,7 +68,7 @@ describe("island priorities", () => {
 
 describe("island measurements", () => {
   it("makes room only for what exists", () => {
-    const devices = { hasVolume: true, microphoneMuted: false };
+    const devices = { hasVolume: true, microphoneMuted: false, height: 56 };
     const plain = islandSize("expanded", { timer: timer("idle"), media: null }, devices);
     const music = islandSize("expanded", { timer: timer("idle"), media: media(true) }, devices);
     expect(plain.height).toBe(114);

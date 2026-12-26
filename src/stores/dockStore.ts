@@ -1,33 +1,65 @@
 import { create } from "zustand";
 import { dock, on } from "../services/dock";
-import type { DockApp, DockPreferences } from "../types/ipc";
+import { createPreferenceSender } from "../services/preferences";
+import { dismissPreview } from "./previewStore";
+import type { Display, DockApp, DockPreferences, LauncherApp, Surroundings, TrayApp } from "../types/ipc";
+
+/** The small window above a widget. */
+export type CardKind = "performance" | "network" | "volume" | "battery" | "clock" | "tray";
 
 export type Menu =
+  | { kind: "card"; card: CardKind; anchor: number }
   | { kind: "app"; appId: string; anchor: number }
-  | { kind: "dock"; anchor: number };
+  | { kind: "tray"; app: TrayApp; anchor: number }
+  | { kind: "dock"; anchor: number }
+  | { kind: "widgets"; anchor: number };
 
 interface DockStore {
   loaded: boolean;
   apps: DockApp[];
+  /** Applications the user removed from the dock. */
+  hidden: LauncherApp[];
   preferences: DockPreferences;
   nativeBackdrop: boolean;
+  surroundings: Surroundings;
+  /** An auto-hiding dock is out of sight. */
+  tucked: boolean;
+  displays: Display[];
   menu: Menu | null;
+  /** The user is rearranging the dock. */
+  editing: boolean;
   openMenu: (menu: Menu) => void;
   closeMenu: () => void;
+  setEditing: (editing: boolean) => void;
   reorderPins: (ids: string[]) => void;
-  setPreferences: (change: Partial<DockPreferences>) => void;
+  /** Rejects when the change was refused, after undoing it. */
+  setPreferences: (change: Partial<DockPreferences>) => Promise<void>;
 }
 
 export const useDockStore = create<DockStore>()((set, get) => ({
   loaded: false,
   apps: [],
-  preferences: { alwaysOnTop: true, magnification: true, timerMinutes: 25 },
+  hidden: [],
+  // Nothing is drawn before the real ones arrive.
+  preferences: {} as DockPreferences,
   nativeBackdrop: false,
+  surroundings: { light: false, wallpaper: null, lightBottom: null },
+  tucked: false,
+  displays: [],
   menu: null,
+  editing: false,
 
-  openMenu: (menu) => set({ menu }),
+  openMenu: (menu) => {
+    dismissPreview();
+    set({ menu });
+  },
   closeMenu: () => {
     if (get().menu) set({ menu: null });
+  },
+
+  setEditing: (editing) => {
+    dismissPreview();
+    set({ editing, menu: null });
   },
 
   // Applied immediately so a dropped icon settles without waiting for the
@@ -42,26 +74,26 @@ export const useDockStore = create<DockStore>()((set, get) => ({
     });
   },
 
-  setPreferences: (change) => {
-    const previous = get().preferences;
-    const preferences = { ...previous, ...change };
-    set({ preferences });
-    dock.setPreferences(preferences).catch((error: unknown) => {
-      console.error("Could not save preferences", error);
-      set({ preferences: previous });
-    });
-  },
+  setPreferences: (change) => preferenceSender.change(change),
 }));
+
+export const preferenceSender = createPreferenceSender(dock.setPreferences, (preferences) =>
+  useDockStore.setState({ preferences }),
+);
 
 /** Subscribes before reading the initial state so no change can be missed. */
 export async function connectDock(): Promise<void> {
   const { setState } = useDockStore;
   await Promise.all([
-    on("dock:snapshot", ({ apps }) => setState({ apps })),
-    on("dock:preferences", (preferences) => setState({ preferences })),
+    on("dock:snapshot", setState),
+    on("dock:preferences", preferenceSender.confirm),
     on("dock:backdrop", (nativeBackdrop) => setState({ nativeBackdrop })),
+    on("dock:surroundings", (surroundings) => setState({ surroundings })),
+    on("dock:displays", (displays) => setState({ displays })),
     on("dock:pressed-outside", () => useDockStore.getState().closeMenu()),
+    on("dock:edit", () => useDockStore.getState().setEditing(true)),
   ]);
-  const { snapshot, preferences, nativeBackdrop } = await dock.state();
-  setState({ loaded: true, apps: snapshot.apps, preferences, nativeBackdrop });
+  const { snapshot, preferences, revision, resetRevision, ...rest } = await dock.state();
+  preferenceSender.confirm({ preferences, revision, resetRevision });
+  setState({ loaded: true, ...snapshot, ...rest });
 }

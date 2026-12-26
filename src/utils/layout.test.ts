@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { iconSize, move, slotAt, slotWidth } from "./layout";
+import { fitCapsules, iconSize, move, slotAt, slotWidth } from "./layout";
+
+const shape = { slot: 44, height: 56, icon: 32 };
 
 describe("layout", () => {
   it("uses the full slot until the dock is crowded", () => {
-    expect(slotWidth(10, 1536)).toBe(44);
-    expect(slotWidth(40, 1536)).toBeLessThan(44);
-    expect(slotWidth(400, 1536)).toBe(22);
-    expect(iconSize(44)).toBe(32);
+    expect(slotWidth(10, 1536, shape)).toBe(44);
+    expect(slotWidth(40, 1536, shape)).toBeLessThan(44);
+    expect(slotWidth(400, 1536, shape)).toBe(22);
+    expect(iconSize(44, shape)).toBe(32);
+  });
+
+  it("drops the least important capsules first when crowded", () => {
+    const shown = (icons: number) => fitCapsules(icons, 1400, [130, 200], shape).shown;
+    expect(shown(10)).toEqual([true, true]);
+    expect(shown(32)).toEqual([false, true]);
+    expect(shown(40)).toEqual([false, false]);
+    expect(fitCapsules(10, 1400, [0, 200], shape)).toEqual({ shown: [false, true], slot: 44 });
   });
 
   it("moves items in both directions", () => {

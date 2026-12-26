@@ -7,9 +7,9 @@ use tauri::{
 };
 
 use crate::{
-    commands::apply_preferences,
+    commands::{change_preferences, ChangeSource},
     dock::{window, DockState},
-    settings::DockPreferences,
+    settings::{self, DockPreferences},
     utils::Result,
 };
 
@@ -30,6 +30,7 @@ pub fn create(app: &AppHandle) -> Result<()> {
             &items.show,
             &items.on_top,
             &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?,
             &MenuItem::with_id(app, "restart", "Restart FluxDock", true, None::<&str>)?,
             &MenuItem::with_id(app, "quit", "Quit FluxDock", true, None::<&str>)?,
         ],
@@ -56,12 +57,17 @@ fn on_select(app: &AppHandle, id: &str) {
             window::change_visibility(app, move |visibility| visibility.dismissed = dismissed);
         }
         "on-top" => {
-            let mut preferences = app.state::<DockState>().preferences();
-            preferences.always_on_top = !preferences.always_on_top;
-            if let Err(error) = apply_preferences(app, preferences) {
+            let result = change_preferences(app, ChangeSource::Tray, |current| {
+                Ok(DockPreferences {
+                    always_on_top: !current.always_on_top,
+                    ..current.clone()
+                })
+            });
+            if let Err(error) = result {
                 log::error!("Could not save preferences: {error}");
             }
         }
+        "settings" => settings::window::open(app),
         "restart" => app.request_restart(),
         "quit" => app.exit(0),
         _ => {}
@@ -69,9 +75,9 @@ fn on_select(app: &AppHandle, id: &str) {
 }
 
 /// Keeps the tick marks right when preferences change elsewhere.
-pub fn sync(app: &AppHandle, preferences: DockPreferences) {
+pub fn sync(app: &AppHandle, always_on_top: bool) {
     if let Some(items) = app.try_state::<TrayItems>() {
-        let _ = items.on_top.set_checked(preferences.always_on_top);
+        let _ = items.on_top.set_checked(always_on_top);
     }
 }
 

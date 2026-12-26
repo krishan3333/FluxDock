@@ -2,12 +2,22 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   Battery,
+  ClockFormat,
+  Display,
   DockPreferences,
   DockSnapshot,
   DockState,
   FocusTimer,
+  LauncherApp,
   Media,
+  Metrics,
+  Network,
+  PreferenceSnapshot,
+  Preview,
   Region,
+  Size,
+  Surroundings,
+  SystemPage,
   Volume,
 } from "../types/ipc";
 
@@ -15,7 +25,9 @@ import type {
 export const dock = {
   state: () => invoke<DockState>("dock_state"),
   ready: () => invoke<void>("dock_ready"),
-  setRegions: (regions: Region[]) => invoke<void>("set_dock_regions", { regions }),
+  /** `near` is where the pointer keeps an auto-hiding dock out. */
+  setRegions: (regions: Region[], near: Region | null) =>
+    invoke<void>("set_dock_regions", { regions, near }),
   icon: (id: string) => invoke<ArrayBuffer>("app_icon", { id }),
   activate: (id: string) => invoke<void>("activate_app", { id }),
   launch: (id: string) => invoke<void>("launch_app", { id }),
@@ -24,21 +36,49 @@ export const dock = {
   closeWindow: (handle: number) => invoke<void>("close_window", { handle }),
   setPinned: (id: string, pinned: boolean) => invoke<void>("set_pinned", { id, pinned }),
   reorderPins: (ids: string[]) => invoke<void>("reorder_pins", { ids }),
-  setPreferences: (preferences: DockPreferences) =>
-    invoke<void>("set_preferences", { preferences }),
+  setExcluded: (id: string, excluded: boolean) => invoke<void>("set_excluded", { id, excluded }),
+  /** Changes the given fields only. */
+  setPreferences: (change: Partial<DockPreferences>, revision: number) =>
+    invoke<PreferenceSnapshot>("set_preferences", { change, revision }),
+  openSettings: () => invoke<void>("open_settings"),
+  /** The preview size of each window, or `null` where there is none. */
+  previewSizes: (handles: number[]) => invoke<(Size | null)[]>("preview_sizes", { handles }),
+  /** Shows exactly these live previews; an empty list hides them. */
+  showPreviews: (previews: Preview[]) => invoke<void>("show_previews", { previews }),
+  /** Lets the dock receive typing, which it otherwise never does. */
+  takeFocus: () => invoke<void>("take_focus"),
+  releaseFocus: (giveBack: boolean) => invoke<void>("release_focus", { giveBack }),
+  openPage: (page: SystemPage) => invoke<void>("open_page", { page }),
   restart: () => invoke<void>("restart_app"),
   quit: () => invoke<void>("quit_app"),
 };
 
 interface DockEvents {
   "dock:snapshot": DockSnapshot;
-  "dock:preferences": DockPreferences;
+  "dock:preferences": PreferenceSnapshot;
   "dock:backdrop": boolean;
+  "dock:surroundings": Surroundings;
+  /** The pointer came close to an auto-hiding dock, or went away again. */
+  "dock:near": boolean;
   /** The cursor left every capsule; the WebView may not see this itself. */
   "dock:pointer-left": null;
   /** A mouse button went down somewhere outside the dock. */
   "dock:pressed-outside": null;
   "dock:visibility": boolean;
+  "dock:displays": Display[];
+  /** The settings window asks to rearrange the dock. */
+  "dock:edit": null;
+  /** The global shortcut was pressed. */
+  "launcher:toggle": null;
+  /** Another application took the keyboard. */
+  "launcher:close": null;
+  "launcher:apps": LauncherApp[];
+  /** Every two seconds while a load widget is on screen. */
+  "system:metrics": Metrics;
+  "system:network": Network | null;
+  "system:battery": Battery;
+  /** The clock jumped, or its format may have changed. */
+  "system:clock": ClockFormat;
   "island:volume": Volume | null;
   "island:microphone": boolean | null;
   "island:media": Media | null;

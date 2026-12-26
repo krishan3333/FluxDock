@@ -1,28 +1,36 @@
 //! Things the dock does to other applications.
 
-use std::mem::size_of;
+use std::{mem::size_of, path::Path};
 
+use serde::Deserialize;
 use windows::{
     core::{Error as NativeError, HSTRING, PCWSTR},
     Win32::{
-        Foundation::{ERROR_CANCELLED, LPARAM, WPARAM},
+        Foundation::{CloseHandle, ERROR_CANCELLED, LPARAM, WPARAM},
+        System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE},
         UI::{
             Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE},
             Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW},
             WindowsAndMessaging::{
-                GetForegroundWindow, GetLastActivePopup, IsIconic, IsWindow, PostMessageW,
-                SetForegroundWindow, ShowWindowAsync, SwitchToThisWindow, SW_MINIMIZE, SW_RESTORE,
-                SW_SHOWNORMAL, WM_CLOSE,
+                AllowSetForegroundWindow, GetForegroundWindow, GetLastActivePopup, IsIconic,
+                IsWindow, PostMessageW, SetForegroundWindow, ShowWindowAsync, SwitchToThisWindow,
+                SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, WM_CLOSE,
             },
         },
     },
 };
 
-use super::{com::ComGuard, hwnd};
+use super::{com::ComGuard, enumerate::is_ours, handle, hwnd};
 use crate::{
     applications::LaunchTarget,
     utils::{Error, Result},
 };
+
+/// The window that currently receives the keyboard, unless it is ours.
+pub fn foreground() -> Option<i64> {
+    let window = unsafe { GetForegroundWindow() };
+    (!window.is_invalid() && !is_ours(window)).then(|| handle(window))
+}
 
 /// Restores a window if needed and brings it to the front.
 pub fn focus(handle: i64) -> Result<()> {
@@ -41,14 +49,7 @@ pub fn focus(handle: i64) -> Result<()> {
         if SetForegroundWindow(target).as_bool() {
             return Ok(());
         }
-        // Windows only lets the process that received the last input change the
-        // foreground, and the click went to the WebView's process. An empty
-        // input event, which moves and presses nothing, makes it ours.
-        let nothing = INPUT {
-            r#type: INPUT_MOUSE,
-            ..Default::default()
-        };
-        SendInput(&[nothing], size_of::<INPUT>() as i32);
+        claim_input();
         if SetForegroundWindow(target).as_bool() {
             return Ok(());
         }
@@ -58,6 +59,37 @@ pub fn focus(handle: i64) -> Result<()> {
         } else {
             Err(Error::Refused)
         }
+    }
+}
+
+/// Windows only lets the process that received the last input change the
+/// foreground, and the click went to the WebView's process. An empty input
+/// event, which moves and presses nothing, makes it ours.
+fn claim_input() {
+    let nothing = INPUT {
+        r#type: INPUT_MOUSE,
+        ..Default::default()
+    };
+    unsafe { SendInput(&[nothing], size_of::<INPUT>() as i32) };
+}
+
+/// Lets another program come to the front by itself, as after a click on it.
+pub(super) fn allow_foreground(process: u32) {
+    unsafe {
+        if AllowSetForegroundWindow(process).is_err() {
+            claim_input();
+            let _ = AllowSetForegroundWindow(process);
+        }
+    }
+}
+
+/// Ends a process without asking it, as Task Manager does.
+pub(super) fn end_process(id: u32) -> Result<()> {
+    unsafe {
+        let process = OpenProcess(PROCESS_TERMINATE, false, id)?;
+        let result = TerminateProcess(process, 1);
+        let _ = CloseHandle(process);
+        Ok(result?)
     }
 }
 
@@ -81,7 +113,6 @@ pub fn close(handle: i64) -> Result<()> {
 /// Starts an application the way double-clicking it would. Blocks, possibly for
 /// as long as an administrator prompt is open.
 pub fn launch(target: &LaunchTarget) -> Result<()> {
-    let _com = ComGuard::new();
     let (file, directory) = match target {
         LaunchTarget::AppUserModelId(id) => {
             (HSTRING::from(format!("shell:AppsFolder\\{id}")), None)
@@ -91,6 +122,54 @@ pub fn launch(target: &LaunchTarget) -> Result<()> {
             path.parent().map(HSTRING::from),
         ),
     };
+    open(&file, directory)
+}
+
+/// Parts of Windows the widgets and the launcher lead to.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SystemPage {
+    Account,
+    Battery,
+    Bluetooth,
+    DateTime,
+    /// Which programs may know where the computer is.
+    Location,
+    Mixer,
+    Network,
+    Notifications,
+    QuickSettings,
+    Sound,
+    TaskManager,
+    /// The list Windows shows itself, which can ask for a password.
+    Wifi,
+}
+
+pub fn open_page(page: SystemPage) -> Result<()> {
+    let address = match page {
+        SystemPage::Account => "ms-settings:yourinfo",
+        SystemPage::Battery => "ms-settings:powersleep",
+        SystemPage::Bluetooth => "ms-settings:bluetooth",
+        SystemPage::DateTime => "ms-settings:dateandtime",
+        SystemPage::Location => "ms-settings:privacy-location",
+        SystemPage::Mixer => "ms-settings:apps-volume",
+        SystemPage::Network => "ms-settings:network-status",
+        SystemPage::Notifications => "ms-actioncenter:",
+        SystemPage::QuickSettings => "ms-actioncenter:controlcenter/&showFooter=true",
+        SystemPage::Sound => "ms-settings:sound",
+        SystemPage::TaskManager => "shell:System\\taskmgr.exe",
+        SystemPage::Wifi => "ms-availablenetworks:",
+    };
+    open(&HSTRING::from(address), None)
+}
+
+/// Opens a file in whatever program the user chose for its type.
+pub fn open_file(path: &Path) -> Result<()> {
+    open(&HSTRING::from(path), None)
+}
+
+fn open(file: &HSTRING, directory: Option<HSTRING>) -> Result<()> {
+    let _com = ComGuard::new();
     let mut info = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
         fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
@@ -105,5 +184,21 @@ pub fn launch(target: &LaunchTarget) -> Result<()> {
         // The user declined the administrator prompt.
         Err(error) if error == NativeError::from(ERROR_CANCELLED) => Ok(()),
         result => Ok(result?),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ends_a_process() {
+        let mut child = std::process::Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        end_process(child.id()).unwrap();
+        assert_eq!(child.wait().unwrap().code(), Some(1));
     }
 }

@@ -1,12 +1,31 @@
-import { Layers2, Pin, PinOff, Plus, Power, RotateCw, X, ZoomIn } from "lucide-react";
+import {
+  Activity,
+  ChevronUp,
+  EyeOff,
+  Layers2,
+  Monitor,
+  Move,
+  Pin,
+  PinOff,
+  Plus,
+  Power,
+  RotateCw,
+  Settings2,
+  X,
+  ZoomIn,
+} from "lucide-react";
 import { useEffect } from "react";
 import { dock } from "../../services/dock";
+import { system } from "../../services/system";
 import { type Menu as MenuState, useDockStore } from "../../stores/dockStore";
-import type { DockApp } from "../../types/ipc";
+import type { DockApp, DockPreferences, TrayApp } from "../../types/ipc";
+import { applicationId } from "../../utils/apps";
+import { isShown, showPiece } from "../../utils/places";
+import { WIDGETS } from "../../utils/widgets";
 import { Menu, MenuHeading, MenuItem, MenuSeparator } from "../common/Menu";
 
 interface DockMenuProps {
-  menu: MenuState;
+  menu: Exclude<MenuState, { kind: "card" }>;
   viewport: number;
 }
 
@@ -28,8 +47,11 @@ export function DockMenu({ menu, viewport }: DockMenuProps) {
 
   if (orphaned) return null;
   return (
-    <Menu label={app?.name ?? "FluxDock"} anchor={menu.anchor} viewport={viewport}>
-      {app ? <AppItems app={app} close={closeMenu} /> : <DockItems close={closeMenu} />}
+    <Menu label={menu.kind === "tray" ? menu.app.name : (app?.name ?? "FluxDock")} anchor={menu.anchor} viewport={viewport}>
+      {app && <AppItems app={app} close={closeMenu} />}
+      {menu.kind === "tray" && <TrayItems app={menu.app} close={closeMenu} />}
+      {menu.kind === "dock" && <DockItems close={closeMenu} />}
+      {menu.kind === "widgets" && <WidgetItems />}
     </Menu>
   );
 }
@@ -40,6 +62,9 @@ function AppItems({ app, close }: { app: DockApp; close: () => void }) {
     run(action());
   };
   const count = app.windows.length;
+  // With one icon per window, only one of them is the pin itself.
+  const id = applicationId(app.id);
+  const pinned = useDockStore((state) => state.apps.some((other) => other.pinned && other.id === id));
 
   return (
     <>
@@ -55,7 +80,7 @@ function AppItems({ app, close }: { app: DockApp; close: () => void }) {
                 <button
                   type="button"
                   aria-label={`Close ${window.title}`}
-                  className="text-ink-muted hover:text-ink absolute top-1 right-1 grid size-6 place-items-center rounded-md bg-[#26252f] opacity-0 group-hover/window:opacity-100 hover:bg-[#3a3947] focus-visible:opacity-100"
+                  className="text-ink-muted hover:text-ink absolute top-1 right-1 grid size-6 place-items-center rounded-md bg-raised opacity-0 group-hover/window:opacity-100 hover:bg-raised-strong focus-visible:opacity-100"
                   onClick={() => run(dock.closeWindow(window.handle))}
                 >
                   <X size={13} />
@@ -70,10 +95,13 @@ function AppItems({ app, close }: { app: DockApp; close: () => void }) {
         {count > 0 ? "Open another" : "Open"}
       </MenuItem>
       <MenuItem
-        icon={app.pinned ? PinOff : Pin}
-        onSelect={select(() => dock.setPinned(app.id, !app.pinned))}
+        icon={pinned ? PinOff : Pin}
+        onSelect={select(() => dock.setPinned(id, !pinned))}
       >
-        {app.pinned ? "Unpin from dock" : "Pin to dock"}
+        {pinned ? "Unpin from dock" : "Pin to dock"}
+      </MenuItem>
+      <MenuItem icon={EyeOff} onSelect={select(() => dock.setExcluded(id, true))}>
+        Hide from dock
       </MenuItem>
       {count > 0 && (
         <MenuItem icon={X} onSelect={select(() => dock.closeAll(app.id))}>
@@ -84,11 +112,86 @@ function AppItems({ app, close }: { app: DockApp; close: () => void }) {
   );
 }
 
-function DockItems({ close }: { close: () => void }) {
-  const preferences = useDockStore((state) => state.preferences);
-  const setPreferences = useDockStore((state) => state.setPreferences);
+/** For programs that did not hand in their icon, so that their own menu is out of reach. */
+function TrayItems({ app, close }: { app: TrayApp; close: () => void }) {
+  const select = (action: () => Promise<void>) => () => {
+    close();
+    run(action());
+  };
   return (
     <>
+      <MenuHeading>{app.name}</MenuHeading>
+      <MenuItem icon={Plus} onSelect={select(() => system.openTrayApp(app.id))}>
+        Open
+      </MenuItem>
+      <MenuItem icon={X} onSelect={select(() => system.endTrayApp(app.id))}>
+        End task
+      </MenuItem>
+    </>
+  );
+}
+
+function usePreferences() {
+  const preferences = useDockStore((state) => state.preferences);
+  const setPreferences = useDockStore((state) => state.setPreferences);
+  return [preferences, (change: Partial<DockPreferences>) => run(setPreferences(change))] as const;
+}
+
+function WidgetItems() {
+  const [preferences, change] = usePreferences();
+  return (
+    <>
+      <MenuHeading>Widgets</MenuHeading>
+      {WIDGETS.map(({ widget, name, icon }) => (
+        <MenuItem
+          key={widget}
+          icon={icon}
+          checked={isShown(preferences, widget)}
+          onSelect={() => change(showPiece(preferences, widget, !isShown(preferences, widget)))}
+        >
+          {name}
+        </MenuItem>
+      ))}
+      <MenuItem
+        icon={ChevronUp}
+        checked={preferences.tray}
+        onSelect={() => change(showPiece(preferences, "tray", !preferences.tray))}
+      >
+        App tray
+      </MenuItem>
+      <MenuSeparator />
+      <EditItem />
+    </>
+  );
+}
+
+function EditItem() {
+  const setEditing = useDockStore((state) => state.setEditing);
+  return (
+    <MenuItem icon={Move} onSelect={() => setEditing(true)}>
+      Edit dock…
+    </MenuItem>
+  );
+}
+
+function DockItems({ close }: { close: () => void }) {
+  const [preferences, setPreferences] = usePreferences();
+  const displays = useDockStore((state) => state.displays);
+  const openMenu = useDockStore((state) => state.openMenu);
+  const anchor = useDockStore((state) => state.menu?.anchor ?? 0);
+  return (
+    <>
+      <MenuItem
+        icon={Settings2}
+        onSelect={() => {
+          close();
+          run(dock.openSettings());
+        }}
+      >
+        Settings…
+      </MenuItem>
+      <EditItem />
+      <MenuSeparator />
       <MenuItem
         icon={Layers2}
         checked={preferences.alwaysOnTop}
@@ -103,6 +206,27 @@ function DockItems({ close }: { close: () => void }) {
       >
         Magnify icons
       </MenuItem>
+      <MenuItem icon={Activity} onSelect={() => openMenu({ kind: "widgets", anchor })}>
+        Widgets…
+      </MenuItem>
+      {displays.length > 1 && (
+        <>
+          <MenuSeparator />
+          {displays.map((display) => (
+            <MenuItem
+              key={display.id}
+              icon={Monitor}
+              checked={display.current}
+              onSelect={() => {
+                close();
+                setPreferences({ display: display.primary ? null : display.id });
+              }}
+            >
+              {`Display ${display.number} (${display.width} × ${display.height})`}
+            </MenuItem>
+          ))}
+        </>
+      )}
       <MenuSeparator />
       <MenuItem icon={RotateCw} onSelect={() => run(dock.restart())}>
         Restart FluxDock

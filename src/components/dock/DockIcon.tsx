@@ -4,19 +4,20 @@ import {
   type MotionValue,
   useMotionValue,
   usePresence,
-  useReducedMotion,
+  useReducedMotionConfig,
   useSpring,
   useTransform,
 } from "motion/react";
-import { AppWindow } from "lucide-react";
 import { memo, type PointerEvent, useEffect, useRef, useState } from "react";
 import { magnify } from "../../animations/magnify";
-import { instant, SPRING, spring } from "../../animations/springs";
-import { useAppIcon } from "../../hooks/useAppIcon";
+import { instant } from "../../animations/springs";
+import { useMotionTokens, useShape } from "../../hooks/useShape";
 import { dock } from "../../services/dock";
 import { useDockStore } from "../../stores/dockStore";
 import type { DockApp } from "../../types/ipc";
-import { DOCK_HEIGHT, MAX_SCALE, slotAt } from "../../utils/layout";
+import { AppImage } from "../common/AppImage";
+import { slotAt } from "../../utils/layout";
+import { indicatorWidth } from "../../utils/appearance";
 
 const DRAG_THRESHOLD = 5;
 
@@ -24,10 +25,11 @@ interface DockIconProps {
   app: DockApp;
   index: number;
   count: number;
+  pinCount: number;
   slot: number;
   size: number;
   pointer: MotionValue<number | null>;
-  onHover: (id: string | null) => void;
+  onHover: (id: string) => void;
   /** Present only when the icon can be reordered. */
   onDragTo?: (slotIndex: number) => void;
   onDrop: (slotIndex: number | null) => void;
@@ -41,10 +43,11 @@ function describe(app: DockApp): string {
 
 export const DockIcon = memo(function DockIcon(props: DockIconProps) {
   const { app, index, count, slot, size, pointer, onHover, onDragTo, onDrop } = props;
-  const icon = useAppIcon(app.id);
   const openMenu = useDockStore((state) => state.openMenu);
-  const magnification = useDockStore((state) => state.preferences.magnification);
-  const reducedMotion = useReducedMotion() ?? false;
+  const indicator = useDockStore((state) => state.preferences.indicatorStyle);
+  const { height, maxScale: largest } = useShape();
+  const { physics, spring } = useMotionTokens();
+  const reducedMotion = useReducedMotionConfig() ?? false;
   const [isPresent, safeToRemove] = usePresence();
 
   const button = useRef<HTMLButtonElement>(null);
@@ -59,18 +62,18 @@ export const DockIcon = memo(function DockIcon(props: DockIconProps) {
     if (dragging) return;
     const move = animate(position, index * slot, reducedMotion ? instant : spring);
     return () => move.stop();
-  }, [position, index, slot, dragging, reducedMotion]);
+  }, [position, index, slot, dragging, reducedMotion, spring]);
 
-  const maxScale = magnification && !reducedMotion ? MAX_SCALE : 1;
+  const maxScale = reducedMotion ? 1 : largest;
   const effect = (value: number | null) =>
     magnify({ pointer: value, index, count, slot, icon: size, maxScale });
   const scale = useSpring(
     useTransform(() => effect(pointer.get()).scale),
-    SPRING,
+    physics,
   );
   const shift = useSpring(
     useTransform(() => effect(pointer.get()).shift),
-    SPRING,
+    physics,
   );
   const x = useTransform(() => position.get() + shift.get());
 
@@ -92,7 +95,7 @@ export const DockIcon = memo(function DockIcon(props: DockIconProps) {
     }
     const left = current.origin + offset;
     position.jump(left);
-    current.to = slotAt(left, slot, count);
+    current.to = slotAt(left, slot, props.pinCount);
     onDragTo(current.to);
   };
 
@@ -147,13 +150,13 @@ export const DockIcon = memo(function DockIcon(props: DockIconProps) {
         }}
       >
         <motion.span
-          className="absolute left-1/2"
+          className="app-icon absolute left-1/2"
           style={{
             scale,
             width: size,
             height: size,
             marginLeft: -size / 2,
-            top: (DOCK_HEIGHT - size) / 2 - 1,
+            top: (height - size) / 2 - 1,
             originY: 0.92,
           }}
         >
@@ -162,17 +165,17 @@ export const DockIcon = memo(function DockIcon(props: DockIconProps) {
             initial={{ scale: 0.5 }}
             animate={{ scale: isPresent ? (dragging ? 1.14 : 1) : 0.5 }}
           >
-            {icon && <img src={icon} alt="" draggable={false} className="size-full object-contain" />}
-            {icon === null && <AppWindow className="text-ink-muted size-full" strokeWidth={1.25} />}
+            <AppImage id={app.id} size={size} />
           </motion.span>
         </motion.span>
         <motion.span
-          className="absolute bottom-1.5 left-1/2 h-[3px] -translate-x-1/2 rounded-full"
+          className={`running-mark absolute left-1/2 -translate-x-1/2 rounded-full transition-colors ${
+            indicator === "dots" ? "bottom-[3px] h-1" : "bottom-1.5 h-[3px]"
+          } ${app.active ? "bg-accent" : "bg-ink-muted"}`}
           initial={false}
           animate={{
-            width: app.active ? 16 : windows > 1 ? 9 : 4,
-            opacity: windows > 0 ? 1 : 0,
-            backgroundColor: app.active ? "#a78bfa" : "#a1a1aa",
+            width: indicatorWidth(indicator, app.active, windows),
+            opacity: windows > 0 && indicator !== "none" ? 1 : 0,
           }}
         />
       </button>
