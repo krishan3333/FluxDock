@@ -14,10 +14,14 @@
 !/LICENSE.txt
 !/scripts/
 !/src/
+!/download/
 !/src-tauri/
 
 /scripts/*
 !/scripts/third-party.mjs
+
+/download/*
+!/download/*-setup.exe
 
 /src/**/*
 !/src/**/

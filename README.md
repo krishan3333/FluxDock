@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/krishan3333/FluxDock/raw/main/download/FluxDock_0.1.0_x64-setup.exe"><b>Download for Windows 11</b></a> ·
   <a href="#install">Install</a> ·
   <a href="#make-it-yours">Customize</a> ·
   <a href="#restore-the-windows-taskbar">Restore the taskbar</a> ·
@@ -24,9 +25,17 @@ FluxDock temporarily hides the Windows taskbar on **all displays** and puts a do
 
 FluxDock targets **Windows 11 x64** and uses Microsoft Edge WebView2. Windows 10 and ARM devices haven't been tested.
 
-1. Check [GitHub Releases](https://github.com/krishan3333/FluxDock/releases) for a file ending in `_x64-setup.exe`. If there's no installer yet, [build from source](#build-from-source).
-2. Run the installer. It installs for your Windows account and downloads WebView2 if needed.
+1. **[Download FluxDock 0.1.0](https://github.com/krishan3333/FluxDock/raw/main/download/FluxDock_0.1.0_x64-setup.exe)** (1.6 MB).
+2. Run the installer. It installs for your Windows account and downloads WebView2 if needed. The installer isn't signed, so Windows SmartScreen may warn about an unknown publisher. To continue, choose **More info → Run anyway**.
 3. Open FluxDock and press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd>. Type part of an app's name and press <kbd>Enter</kbd> to launch it.
+
+To check the download, compare its SHA-256 with the output of `Get-FileHash` in PowerShell:
+
+```text
+93fed26c0b5436cf90f0876b45f83c2bf1420fe4143cab917a9309b2e55dce23
+```
+
+To remove FluxDock, open **Windows Settings → Apps → Installed apps**.
 
 ## Make it yours
 
