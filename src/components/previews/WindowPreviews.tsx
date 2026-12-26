@@ -250,6 +250,7 @@ function ActivateButton({ window }: { window: WindowInfo }) {
     <button
       type="button"
       aria-label={window.title}
+      data-window={window.handle}
       className="absolute inset-0 rounded-[10px]"
       onClick={() => activate(window)}
     />

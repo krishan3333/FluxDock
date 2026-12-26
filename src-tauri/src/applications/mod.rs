@@ -5,7 +5,7 @@ mod library;
 mod model;
 
 pub use catalog::{
-    application_id, build_snapshot, primary_action, reorder, Arrangement, PrimaryAction,
+    application_id, build_snapshot, primary_action, Arrangement, Lineup, PrimaryAction,
 };
 pub use library::{is_worth_listing, remember, LauncherApp, Library};
 pub use model::{AppIdentity, DockApp, DockSnapshot, LaunchTarget, RunningWindow, WindowInfo};

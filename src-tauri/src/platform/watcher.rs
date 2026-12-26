@@ -35,26 +35,28 @@ use windows::{
                 RIDEV_INPUTSINK, RIDEV_REMOVE, RID_INPUT,
             },
             WindowsAndMessaging::{
-                CreateWindowExW, DefWindowProcW, DispatchMessageW, GetAncestor, GetCursorPos,
-                GetForegroundWindow, GetMessageW, GetWindowRect, GetWindowThreadProcessId,
-                IsWindowVisible, KillTimer, PostMessageW, RegisterClassW, RegisterWindowMessageW,
-                SendMessageW, SetTimer, TranslateMessage, CHILDID_SELF, EVENT_OBJECT_CLOAKED,
-                EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE,
-                EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND,
-                EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, GA_ROOT, MSG, OBJID_WINDOW,
-                PBT_APMRESUMEAUTOMATIC, PBT_POWERSETTINGCHANGE, RI_MOUSE_LEFT_BUTTON_DOWN,
-                RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_DOWN, WINEVENT_OUTOFCONTEXT,
-                WINEVENT_SKIPOWNPROCESS, WM_APP, WM_DISPLAYCHANGE, WM_HOTKEY, WM_INPUT,
-                WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_TIMECHANGE, WM_TIMER, WNDCLASSW,
-                WS_EX_TOOLWINDOW, WS_POPUP,
+                CreateWindowExW, DefWindowProcW, DeregisterShellHookWindow, DispatchMessageW,
+                GetAncestor, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowRect,
+                GetWindowThreadProcessId, IsWindowVisible, KillTimer, PostMessageW, RegisterClassW,
+                RegisterShellHookWindow, RegisterWindowMessageW, SendMessageW, SetTimer,
+                TranslateMessage, CHILDID_SELF, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE,
+                EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE,
+                EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
+                EVENT_SYSTEM_MINIMIZESTART, GA_ROOT, HSHELL_HIGHBIT, HSHELL_REDRAW, MSG,
+                OBJID_WINDOW, PBT_APMRESUMEAUTOMATIC, PBT_POWERSETTINGCHANGE,
+                RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_DOWN,
+                WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_DISPLAYCHANGE,
+                WM_HOTKEY, WM_INPUT, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_TIMECHANGE, WM_TIMER,
+                WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
             },
         },
     },
 };
 
 use super::{
+    attention::{Attention, SETTLE_MS},
     com::ComGuard,
-    enumerate::{is_ours, WindowLister},
+    enumerate::{is_ours, title, WindowLister},
     fullscreen, handle,
     hit_test::HitRegions,
     hwnd,
@@ -75,6 +77,7 @@ const POINTER_TIMER: usize = 3;
 const FULLSCREEN_TIMER: usize = 4;
 const SETTLE_TIMER: usize = 5;
 const METRICS_TIMER: usize = 6;
+const ATTENTION_TIMER: usize = 7;
 
 /// Long enough to merge the burst of events a new window causes, short enough
 /// that the active indicator still feels immediate.
@@ -86,6 +89,9 @@ const SETTLE_DELAY_MS: u32 = 10;
 /// The first reading comes sooner, so the widgets are not empty for long.
 const FIRST_METRICS_MS: u32 = 400;
 const METRICS_INTERVAL_MS: u32 = 2000;
+
+/// Missing from the bindings; defined like this in `winuser.h`.
+const HSHELL_FLASH: u32 = HSHELL_REDRAW | HSHELL_HIGHBIT;
 
 const CHECK_POINTER: u32 = WM_APP + 1;
 const SET_MONITORING: u32 = WM_APP + 2;
@@ -164,6 +170,9 @@ type Handler = Box<dyn Fn(ShellEvent)>;
 struct Context {
     window: HWND,
     taskbar_created: u32,
+    /// Windows tells the taskbar about windows with this message.
+    shell_hook: u32,
+    attention: RefCell<Attention>,
     regions: Arc<HitRegions>,
     handler: Handler,
     lister: RefCell<WindowLister>,
@@ -314,6 +323,8 @@ fn start(regions: Arc<HitRegions>, handler: Handler) -> windows::core::Result<HW
             let _ = context.set(Context {
                 window,
                 taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")),
+                shell_hook: RegisterWindowMessageW(w!("SHELLHOOK")),
+                attention: RefCell::default(),
                 regions,
                 handler,
                 lister: RefCell::default(),
@@ -375,6 +386,9 @@ fn run() {
         context.scan();
         context.foreground_changed();
         power::notify(context.window);
+        if !unsafe { RegisterShellHookWindow(context.window) }.as_bool() {
+            log::warn!("Windows that ask for attention will go unnoticed");
+        }
     });
 
     let mut message = MSG::default();
@@ -389,6 +403,9 @@ fn run() {
             let _ = UnhookWinEvent(hook);
         }
     }
+    with_context(|context| {
+        let _ = unsafe { DeregisterShellHookWindow(context.window) };
+    });
 }
 
 unsafe extern "system" fn on_event(
@@ -504,6 +521,12 @@ impl Context {
                     self.update_pointer();
                 }
                 METRICS_TIMER => self.measure(),
+                ATTENTION_TIMER => {
+                    self.stop_timer(ATTENTION_TIMER);
+                    if self.attention.borrow_mut().settle() {
+                        self.schedule_scan();
+                    }
+                }
                 FULLSCREEN_TIMER => {
                     self.stop_timer(FULLSCREEN_TIMER);
                     self.fullscreen_pending.set(false);
@@ -523,6 +546,7 @@ impl Context {
                 PBT_APMRESUMEAUTOMATIC => (self.handler)(ShellEvent::Resumed),
                 _ => {}
             },
+            _ if message == self.shell_hook => self.shell_event(wparam.0 as u32, lparam.0 as i64),
             _ if message == self.taskbar_created => {
                 log::info!("Windows Explorer restarted");
                 self.start_timer(SCREEN_TIMER, SCREEN_DELAY_MS);
@@ -531,6 +555,28 @@ impl Context {
             _ => {}
         }
         None
+    }
+
+    /// `FlashWindowEx` in another program ends up here. A flash is announced
+    /// each time the button should light up, and a redraw when it should not,
+    /// but also when only the title changed.
+    fn shell_event(&self, event: u32, window: i64) {
+        let title = || title(hwnd(window));
+        match event {
+            HSHELL_FLASH => {
+                let title = title();
+                if self.attention.borrow_mut().flash(window, title) {
+                    self.schedule_scan();
+                }
+            }
+            HSHELL_REDRAW if self.attention.borrow().contains(window) => {
+                let title = title();
+                if self.attention.borrow_mut().redraw(window, title) {
+                    self.start_timer(ATTENTION_TIMER, SETTLE_MS);
+                }
+            }
+            _ => {}
+        }
     }
 
     fn set_monitoring(&self, on: bool) {
@@ -573,8 +619,9 @@ impl Context {
         let Ok(mut lister) = self.lister.try_borrow_mut() else {
             return self.schedule_scan(); // Re-entered; try again shortly.
         };
-        let windows = lister.open_windows();
+        let mut windows = lister.open_windows();
         drop(lister);
+        self.attention.borrow_mut().mark(&mut windows);
         (self.handler)(ShellEvent::Windows(windows));
     }
 

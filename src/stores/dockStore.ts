@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { dock, on } from "../services/dock";
 import { createPreferenceSender } from "../services/preferences";
+import { rearrange } from "../utils/layout";
 import { dismissPreview } from "./previewStore";
 import type { Display, DockApp, DockPreferences, LauncherApp, Surroundings, TrayApp } from "../types/ipc";
 
@@ -31,7 +32,8 @@ interface DockStore {
   openMenu: (menu: Menu) => void;
   closeMenu: () => void;
   setEditing: (editing: boolean) => void;
-  reorderPins: (ids: string[]) => void;
+  /** Moves icons; those not mentioned stay where they are. */
+  reorderApps: (ids: string[]) => void;
   /** Rejects when the change was refused, after undoing it. */
   setPreferences: (change: Partial<DockPreferences>) => Promise<void>;
 }
@@ -64,11 +66,10 @@ export const useDockStore = create<DockStore>()((set, get) => ({
 
   // Applied immediately so a dropped icon settles without waiting for the
   // round trip; the next snapshot confirms or corrects it.
-  reorderPins: (ids) => {
+  reorderApps: (ids) => {
     const previous = get().apps;
-    const pinned = ids.flatMap((id) => previous.find((app) => app.id === id) ?? []);
-    set({ apps: [...pinned, ...previous.filter((app) => !ids.includes(app.id))] });
-    dock.reorderPins(ids).catch((error: unknown) => {
+    set({ apps: rearrange(previous, ids) });
+    dock.reorderApps(ids).catch((error: unknown) => {
       console.error("Could not save the new order", error);
       set({ apps: previous });
     });

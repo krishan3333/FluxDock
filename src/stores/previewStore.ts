@@ -26,6 +26,12 @@ export function hoverApp(appId: string, anchor: number) {
   later(getState().preview ? 40 : OPEN_DELAY, { appId, anchor });
 }
 
+/** Without waiting, as after a click. */
+export function showPreview(appId: string, anchor: number) {
+  clearTimeout(pending);
+  setState({ preview: { appId, anchor } });
+}
+
 /** The pointer is on the panel, so it stays. */
 export function keepPreview() {
   clearTimeout(pending);

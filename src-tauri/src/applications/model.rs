@@ -30,6 +30,8 @@ pub struct WindowInfo {
     pub title: String,
     pub minimized: bool,
     pub active: bool,
+    /// It asked for the user while something else was active.
+    pub attention: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,11 +48,12 @@ pub struct DockApp {
     pub name: String,
     pub pinned: bool,
     pub active: bool,
+    pub attention: bool,
     /// Most recently used first.
     pub windows: Vec<WindowInfo>,
 }
 
-/// Everything the dock draws: pins in order, then other running applications.
+/// Everything the dock draws. The icons are in the order they stand in.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DockSnapshot {

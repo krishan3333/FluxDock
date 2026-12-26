@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitCapsules, iconSize, move, slotAt, slotWidth } from "./layout";
+import { fitCapsules, iconSize, move, rearrange, slotAt, slotWidth } from "./layout";
 
 const shape = { slot: 44, height: 56, icon: 32 };
 
@@ -23,6 +23,14 @@ describe("layout", () => {
     expect(move(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
     expect(move(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
     expect(move(["a"], 0, 0)).toEqual(["a"]);
+  });
+
+  it("rearranges some items around the others", () => {
+    const items = ["p", "x", "q", "y"].map((id) => ({ id }));
+    const order = (ids: string[]) => rearrange(items, ids).map(({ id }) => id).join("");
+    expect(order(["y", "p", "x", "q"])).toBe("ypxq");
+    expect(order(["q", "p"])).toBe("qxpy");
+    expect(order(["gone", "y", "x"])).toBe("pyqx");
   });
 
   it("clamps the drop slot to the row", () => {

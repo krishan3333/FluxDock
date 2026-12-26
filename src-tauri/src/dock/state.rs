@@ -11,8 +11,8 @@ use tauri::AppHandle;
 
 use crate::{
     applications::{
-        application_id, build_snapshot, remember, reorder, AppIdentity, Arrangement, DockApp,
-        DockSnapshot, LauncherApp, Library, RunningWindow,
+        application_id, build_snapshot, remember, AppIdentity, Arrangement, DockApp, DockSnapshot,
+        LauncherApp, Library, Lineup, RunningWindow,
     },
     events,
     platform::{
@@ -95,7 +95,7 @@ pub struct PreferenceSnapshot {
 struct Live {
     preferences: Preferences,
     windows: Vec<RunningWindow>,
-    seen: Vec<String>,
+    lineup: Lineup,
     snapshot: DockSnapshot,
 }
 
@@ -285,12 +285,13 @@ impl DockState {
 
     pub fn set_pinned(&self, app: &AppHandle, id: &str, pinned: bool) -> Result<()> {
         let identity = self.identity(id)?;
-        self.change(app, |preferences| {
+        self.change(app, |preferences, lineup| {
             let pins = preferences.pinned.get_or_insert_default();
             pins.retain(|pin| pin.id != identity.id);
             if pinned {
                 preferences.excluded.retain(|app| app.id != identity.id);
                 pins.push(identity);
+                lineup.sort_pins(pins);
             }
         })
     }
@@ -298,7 +299,7 @@ impl DockState {
     /// Takes an application out of the dock altogether, or lets it back in.
     pub fn set_excluded(&self, app: &AppHandle, id: &str, excluded: bool) -> Result<()> {
         let identity = self.identity(id)?;
-        self.change(app, |preferences| {
+        self.change(app, |preferences, _| {
             preferences.excluded.retain(|app| app.id != identity.id);
             if excluded {
                 let pins = preferences.pinned.get_or_insert_default();
@@ -308,32 +309,40 @@ impl DockState {
         })
     }
 
-    pub fn reorder_pins(&self, app: &AppHandle, ids: &[String]) -> Result<()> {
-        self.change(app, |preferences| {
-            reorder(preferences.pinned.get_or_insert_default(), ids);
+    /// Moves icons. Only the order of the pins outlives the applications.
+    pub fn reorder_apps(&self, app: &AppHandle, ids: &[String]) -> Result<()> {
+        self.change(app, |preferences, lineup| {
+            lineup.reorder(ids);
+            lineup.sort_pins(preferences.pinned.get_or_insert_default());
         })
     }
 
     /// Records that an application was started from here.
     pub fn launched(&self, app: &AppHandle, id: &str) -> Result<()> {
-        self.change(app, |preferences| {
+        self.change(app, |preferences, _| {
             remember(&mut preferences.recent, application_id(id));
         })
     }
 
     pub fn set_preferences(&self, app: &AppHandle, dock: DockPreferences) -> Result<()> {
-        self.change(app, |preferences| preferences.dock = dock)
+        self.change(app, |preferences, _| preferences.dock = dock)
     }
 
     /// Applies a change only once it is safely on disk.
-    fn change(&self, app: &AppHandle, edit: impl FnOnce(&mut Preferences)) -> Result<()> {
+    fn change(
+        &self,
+        app: &AppHandle,
+        edit: impl FnOnce(&mut Preferences, &mut Lineup),
+    ) -> Result<()> {
         let mut live = self.live();
         let mut next = live.preferences.clone();
-        edit(&mut next);
+        let mut lineup = live.lineup.clone();
+        edit(&mut next, &mut lineup);
         if next != live.preferences {
             self.store.save(&next)?;
             live.preferences = next;
         }
+        live.lineup = lineup;
         Self::publish(app, &mut live);
         Ok(())
     }
@@ -347,7 +356,7 @@ impl DockState {
             running: preferences.dock.running_apps,
             grouped: preferences.dock.group_windows,
         };
-        let snapshot = build_snapshot(&pins, &live.windows, arrangement, &mut live.seen);
+        let snapshot = build_snapshot(&pins, &live.windows, arrangement, &mut live.lineup);
         if snapshot != live.snapshot {
             events::snapshot(app, &snapshot);
             live.snapshot = snapshot;

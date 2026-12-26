@@ -3,6 +3,7 @@
 
 pub mod actions;
 pub mod apps_folder;
+mod attention;
 pub mod audio;
 pub mod backdrop;
 mod com;

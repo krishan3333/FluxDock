@@ -12,7 +12,7 @@
     "allow-app-icon",
     "allow-launcher-state",
     "allow-set-pinned",
-    "allow-reorder-pins",
+    "allow-reorder-apps",
     "allow-set-excluded",
     "allow-set-preferences",
     "allow-reset-preferences",

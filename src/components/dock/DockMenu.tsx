@@ -1,9 +1,11 @@
 import {
   Activity,
+  ChartNoAxesColumn,
   ChevronUp,
   EyeOff,
   Layers2,
   Monitor,
+  MonitorDown,
   Move,
   Pin,
   PinOff,
@@ -191,6 +193,25 @@ function DockItems({ close }: { close: () => void }) {
         Settings…
       </MenuItem>
       <EditItem />
+      <MenuSeparator />
+      <MenuItem
+        icon={MonitorDown}
+        onSelect={() => {
+          close();
+          run(dock.showDesktop());
+        }}
+      >
+        Show desktop
+      </MenuItem>
+      <MenuItem
+        icon={ChartNoAxesColumn}
+        onSelect={() => {
+          close();
+          run(dock.openPage("taskManager"));
+        }}
+      >
+        Task Manager
+      </MenuItem>
       <MenuSeparator />
       <MenuItem
         icon={Layers2}

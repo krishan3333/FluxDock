@@ -15,6 +15,7 @@ export function useAutoHide(): boolean {
   const menuOpen = useDockStore((state) => state.menu !== null || state.editing);
   const launcherOpen = useLauncherStore((state) => state.open || state.dockFocused);
   const previewOpen = usePreviewStore((state) => state.preview !== null);
+  const attention = useDockStore((state) => state.apps.some((app) => app.attention));
   const expanded = useIslandStore((state) => state.expanded);
   const tucked = useDockStore((state) => state.tucked);
   const [near, setNear] = useState(false);
@@ -24,7 +25,7 @@ export function useAutoHide(): boolean {
     return () => void stop.then((unlisten) => unlisten());
   }, []);
 
-  const wanted = !enabled || near || menuOpen || launcherOpen || previewOpen || expanded;
+  const wanted = !enabled || near || menuOpen || launcherOpen || previewOpen || expanded || attention;
   useEffect(() => {
     const set = (tucked: boolean) => useDockStore.setState({ tucked });
     if (wanted) return set(false);

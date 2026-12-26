@@ -4,13 +4,19 @@ use std::{mem::size_of, path::Path};
 
 use serde::Deserialize;
 use windows::{
-    core::{Error as NativeError, HSTRING, PCWSTR},
+    core::{w, Error as NativeError, HSTRING, PCWSTR},
     Win32::{
         Foundation::{CloseHandle, ERROR_CANCELLED, LPARAM, WPARAM},
-        System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE},
+        System::{
+            Com::{CoCreateInstance, CLSCTX_INPROC_SERVER},
+            Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE},
+        },
         UI::{
             Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE},
-            Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW},
+            Shell::{
+                IShellDispatch4, Shell, ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC,
+                SHELLEXECUTEINFOW,
+            },
             WindowsAndMessaging::{
                 AllowSetForegroundWindow, GetForegroundWindow, GetLastActivePopup, IsIconic,
                 IsWindow, PostMessageW, SetForegroundWindow, ShowWindowAsync, SwitchToThisWindow,
@@ -110,9 +116,18 @@ pub fn close(handle: i64) -> Result<()> {
     Ok(())
 }
 
-/// Starts an application the way double-clicking it would. Blocks, possibly for
-/// as long as an administrator prompt is open.
-pub fn launch(target: &LaunchTarget) -> Result<()> {
+/// Minimises every window, or brings them all back.
+pub fn show_desktop() -> Result<()> {
+    let _com = ComGuard::new();
+    unsafe {
+        let shell: IShellDispatch4 = CoCreateInstance(&Shell, None, CLSCTX_INPROC_SERVER)?;
+        Ok(shell.ToggleDesktop()?)
+    }
+}
+
+/// Starts an application the way double-clicking it would, or as administrator.
+/// Blocks, possibly for as long as an administrator prompt is open.
+pub fn launch(target: &LaunchTarget, elevated: bool) -> Result<()> {
     let (file, directory) = match target {
         LaunchTarget::AppUserModelId(id) => {
             (HSTRING::from(format!("shell:AppsFolder\\{id}")), None)
@@ -122,7 +137,7 @@ pub fn launch(target: &LaunchTarget) -> Result<()> {
             path.parent().map(HSTRING::from),
         ),
     };
-    open(&file, directory)
+    open(&file, directory, elevated)
 }
 
 /// Parts of Windows the widgets and the launcher lead to.
@@ -160,19 +175,24 @@ pub fn open_page(page: SystemPage) -> Result<()> {
         SystemPage::TaskManager => "shell:System\\taskmgr.exe",
         SystemPage::Wifi => "ms-availablenetworks:",
     };
-    open(&HSTRING::from(address), None)
+    open(&HSTRING::from(address), None, false)
 }
 
 /// Opens a file in whatever program the user chose for its type.
 pub fn open_file(path: &Path) -> Result<()> {
-    open(&HSTRING::from(path), None)
+    open(&HSTRING::from(path), None, false)
 }
 
-fn open(file: &HSTRING, directory: Option<HSTRING>) -> Result<()> {
+fn open(file: &HSTRING, directory: Option<HSTRING>, elevated: bool) -> Result<()> {
     let _com = ComGuard::new();
     let mut info = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
         fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+        lpVerb: if elevated {
+            w!("runas")
+        } else {
+            PCWSTR::null()
+        },
         lpFile: PCWSTR(file.as_ptr()),
         lpDirectory: directory
             .as_ref()

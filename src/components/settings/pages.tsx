@@ -431,7 +431,7 @@ export function Applications() {
   const [preferences, change] = usePreferences();
   const apps = useDockStore((state) => state.apps);
   const hidden = useDockStore((state) => state.hidden);
-  const reorderPins = useDockStore((state) => state.reorderPins);
+  const reorderApps = useDockStore((state) => state.reorderApps);
   const pinned = useMemo(() => apps.filter((app) => app.pinned), [apps]);
   const pinnedIds = useMemo(() => pinned.map(({ id }) => id), [pinned]);
   const hiddenIds = useMemo(() => hidden.map(({ id }) => id), [hidden]);
@@ -452,7 +452,7 @@ export function Applications() {
                 <RemoveButton label={`Unpin ${nameOf(id)}`} onClick={() => void attempt(dock.setPinned(id, false))} />
               </>
             )}
-            onReorder={reorderPins}
+            onReorder={reorderApps}
           />
         )}
         <AppPicker

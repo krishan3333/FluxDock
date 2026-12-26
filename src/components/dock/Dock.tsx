@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useDockStore } from "../../stores/dockStore";
 import { useDockKeys } from "../../hooks/useDockKeys";
+import { useDragSwitch } from "../../hooks/useDragSwitch";
 import { useAutoHide, useOnScreen } from "../../hooks/useAutoHide";
 import { useIslandLayout } from "../../hooks/useIslandLayout";
 import { useShape } from "../../hooks/useShape";
@@ -13,7 +14,6 @@ import { usePreviewStore } from "../../stores/previewStore";
 import { refreshRegions } from "../../services/regions";
 import { system } from "../../services/system";
 import { fitCapsules } from "../../utils/layout";
-import { surface } from "../../utils/appearance";
 import { type Block, blocksOf, type Zone, ZONES } from "../../utils/places";
 import type { WidgetGroup } from "../../utils/widgets";
 import { WidgetCard } from "../cards/cards";
@@ -83,14 +83,12 @@ export function Dock() {
     })),
   );
   const viewport = useViewportWidth();
-  const pinned = useMemo(() => apps.filter((app) => app.pinned), [apps]);
-  const running = useMemo(() => apps.filter((app) => !app.pinned), [apps]);
   const island = useIslandLayout();
   const setExpanded = useIslandStore((state) => state.setExpanded);
   useDockKeys();
+  useDragSwitch();
   const preferences = useDockStore((state) => state.preferences);
   const { alignment, dockLayout, island: islandShows, launcherButton, places, tray } = preferences;
-  const floating = surface(preferences, "appBackground") === "floating";
   const shape = useShape();
   const tucked = useAutoHide();
   const isShown = useShownPieces();
@@ -149,19 +147,7 @@ export function Dock() {
       case "controls":
         return <ControlCapsule key="controls" />;
       case "apps":
-        return (
-          <Fragment key="apps">
-            {floating && apps.length > 0 && (
-              <AppCapsule label="Dock applications" apps={[...pinned, ...running]} slot={slot} pinCount={pinned.length} />
-            )}
-            {!floating && pinned.length > 0 && (
-              <AppCapsule label="Pinned applications" apps={pinned} slot={slot} pinCount={pinned.length} />
-            )}
-            {!floating && running.length > 0 && (
-              <AppCapsule label="Running applications" apps={running} slot={slot} />
-            )}
-          </Fragment>
-        );
+        return apps.length > 0 && <AppCapsule key="apps" apps={apps} slot={slot} />;
     }
   };
 

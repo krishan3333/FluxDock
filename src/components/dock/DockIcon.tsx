@@ -25,24 +25,25 @@ interface DockIconProps {
   app: DockApp;
   index: number;
   count: number;
-  pinCount: number;
   slot: number;
   size: number;
   pointer: MotionValue<number | null>;
   onHover: (id: string) => void;
-  /** Present only when the icon can be reordered. */
-  onDragTo?: (slotIndex: number) => void;
+  /** Shows the windows to choose from. */
+  onChoose: () => void;
+  onDragTo: (slotIndex: number) => void;
   onDrop: (slotIndex: number | null) => void;
 }
 
 function describe(app: DockApp): string {
   const { length } = app.windows;
   if (length === 0) return `Open ${app.name}`;
-  return `${app.name}, ${length} ${length === 1 ? "window" : "windows"}${app.active ? ", active" : ""}`;
+  const state = app.active ? ", active" : app.attention ? ", needs attention" : "";
+  return `${app.name}, ${length} ${length === 1 ? "window" : "windows"}${state}`;
 }
 
 export const DockIcon = memo(function DockIcon(props: DockIconProps) {
-  const { app, index, count, slot, size, pointer, onHover, onDragTo, onDrop } = props;
+  const { app, index, count, slot, size, pointer, onHover, onChoose, onDragTo, onDrop } = props;
   const openMenu = useDockStore((state) => state.openMenu);
   const indicator = useDockStore((state) => state.preferences.indicatorStyle);
   const { height, maxScale: largest } = useShape();
@@ -85,7 +86,7 @@ export const DockIcon = memo(function DockIcon(props: DockIconProps) {
 
   const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
     const current = press.current;
-    if (!current || !onDragTo) return;
+    if (!current) return;
     const offset = event.clientX - current.startX;
     if (!dragging) {
       if (Math.abs(offset) < DRAG_THRESHOLD) return;
@@ -95,7 +96,7 @@ export const DockIcon = memo(function DockIcon(props: DockIconProps) {
     }
     const left = current.origin + offset;
     position.jump(left);
-    current.to = slotAt(left, slot, props.pinCount);
+    current.to = slotAt(left, slot, count);
     onDragTo(current.to);
   };
 
@@ -120,6 +121,7 @@ export const DockIcon = memo(function DockIcon(props: DockIconProps) {
         ref={button}
         type="button"
         aria-label={describe(app)}
+        data-app={app.id}
         className="group relative size-full rounded-2xl"
         onPointerEnter={() => onHover(app.id)}
         onPointerDown={(event) => {
@@ -135,7 +137,10 @@ export const DockIcon = memo(function DockIcon(props: DockIconProps) {
         }}
         onClick={(event) => {
           if (suppressClick.current) return;
-          const action = event.shiftKey ? dock.launch(app.id) : dock.activate(app.id);
+          // The keyboard cannot reach the previews, so it takes turns instead.
+          const pointed = event.detail > 0;
+          if (windows > 1 && pointed && !event.ctrlKey && !event.shiftKey) return onChoose();
+          const action = event.shiftKey ? dock.launch(app.id, event.ctrlKey) : dock.activate(app.id);
           action.catch((error: unknown) => {
             console.error("Could not open", app.name, error);
             shake();
@@ -149,6 +154,14 @@ export const DockIcon = memo(function DockIcon(props: DockIconProps) {
           openMenu({ kind: "app", appId: app.id, anchor: box.left + box.width / 2 });
         }}
       >
+        {app.attention && (
+          <motion.span
+            className="bg-warning/25 absolute inset-x-0.5 inset-y-1.5 rounded-xl"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: reducedMotion ? 1 : [0, 1, 0.2, 1, 0.2, 1, 0.2, 1] }}
+            transition={{ duration: reducedMotion ? 0 : 3.5, ease: "easeInOut" }}
+          />
+        )}
         <motion.span
           className="app-icon absolute left-1/2"
           style={{
@@ -171,10 +184,10 @@ export const DockIcon = memo(function DockIcon(props: DockIconProps) {
         <motion.span
           className={`running-mark absolute left-1/2 -translate-x-1/2 rounded-full transition-colors ${
             indicator === "dots" ? "bottom-[3px] h-1" : "bottom-1.5 h-[3px]"
-          } ${app.active ? "bg-accent" : "bg-ink-muted"}`}
+          } ${app.active ? "bg-accent" : app.attention ? "bg-warning" : "bg-ink-muted"}`}
           initial={false}
           animate={{
-            width: indicatorWidth(indicator, app.active, windows),
+            width: indicatorWidth(indicator, app.active || app.attention, windows),
             opacity: windows > 0 && indicator !== "none" ? 1 : 0,
           }}
         />

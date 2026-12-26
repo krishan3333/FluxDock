@@ -101,7 +101,7 @@ pub fn activate_app(
     id: String,
 ) -> Result<()> {
     match primary_action(&state.app(&id)?) {
-        PrimaryAction::Launch => start(&app, &state, &id),
+        PrimaryAction::Launch => start(&app, &state, &id, false),
         PrimaryAction::Activate(handle) => bring_forward(*watcher, handle),
         PrimaryAction::Minimize(handle) => actions::minimize(handle),
     }
@@ -114,22 +114,27 @@ fn bring_forward(watcher: Watcher, handle: i64) -> Result<()> {
 }
 
 #[tauri::command(async)]
-pub fn launch_app(app: AppHandle, state: State<DockState>, id: String) -> Result<()> {
-    start(&app, &state, &id)
+pub fn launch_app(
+    app: AppHandle,
+    state: State<DockState>,
+    id: String,
+    elevated: bool,
+) -> Result<()> {
+    start(&app, &state, &id, elevated)
 }
 
 /// Uses its own thread because an administrator prompt can block for minutes.
-fn start(app: &AppHandle, state: &DockState, id: &str) -> Result<()> {
-    launch(id, state.identity(id)?.target)?;
+fn start(app: &AppHandle, state: &DockState, id: &str, elevated: bool) -> Result<()> {
+    launch(id, state.identity(id)?.target, elevated)?;
     state.launched(app, id)
 }
 
-fn launch(id: &str, target: LaunchTarget) -> Result<()> {
+fn launch(id: &str, target: LaunchTarget, elevated: bool) -> Result<()> {
     let name = id.to_owned();
     let launch = thread::Builder::new()
         .name("launcher".into())
         .spawn(move || {
-            actions::launch(&target)
+            actions::launch(&target, elevated)
                 .inspect_err(|error| log::warn!("Could not start {name}: {error}"))
         })?;
     launch.join().unwrap_or(Ok(()))
@@ -154,7 +159,7 @@ pub fn open_tray_app(
     let open = state.app(&id).ok();
     match open.as_ref().and_then(|app| app.windows.first()) {
         Some(window) => bring_forward(*watcher, window.handle),
-        None => launch(&id, target),
+        None => launch(&id, target, false),
     }
 }
 
@@ -196,8 +201,8 @@ pub fn set_pinned(app: AppHandle, state: State<DockState>, id: String, pinned: b
 }
 
 #[tauri::command(async)]
-pub fn reorder_pins(app: AppHandle, state: State<DockState>, ids: Vec<String>) -> Result<()> {
-    state.reorder_pins(&app, &ids)
+pub fn reorder_apps(app: AppHandle, state: State<DockState>, ids: Vec<String>) -> Result<()> {
+    state.reorder_apps(&app, &ids)
 }
 
 #[tauri::command(async)]
@@ -408,6 +413,12 @@ pub fn take_focus(app: AppHandle) {
 #[tauri::command]
 pub fn release_focus(app: AppHandle, give_back: bool) {
     window::release_focus(&app, give_back);
+}
+
+/// Minimises everything, or brings it all back.
+#[tauri::command(async)]
+pub fn show_desktop() -> Result<()> {
+    actions::show_desktop()
 }
 
 #[tauri::command(async)]

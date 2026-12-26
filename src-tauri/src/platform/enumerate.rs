@@ -78,7 +78,7 @@ fn is_cloaked(hwnd: HWND) -> bool {
         && cloaked != 0
 }
 
-fn title(hwnd: HWND) -> String {
+pub(super) fn title(hwnd: HWND) -> String {
     let length = unsafe { GetWindowTextLengthW(hwnd) };
     let mut buffer = vec![0u16; length.max(0) as usize + 1];
     let copied = unsafe { GetWindowTextW(hwnd, &mut buffer) };
@@ -151,6 +151,7 @@ impl WindowLister {
                         title,
                         minimized: unsafe { IsIconic(hwnd) }.as_bool(),
                         active: self.foreground == Some(hwnd),
+                        attention: false,
                     },
                 })
             })

@@ -1,7 +1,7 @@
 import { AnimatePresence, useMotionValue } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { on } from "../../services/dock";
-import { dismissPreview, hoverApp, leavePreview } from "../../stores/previewStore";
+import { dismissPreview, hoverApp, leavePreview, showPreview } from "../../stores/previewStore";
 import { useDockStore } from "../../stores/dockStore";
 import type { DockApp } from "../../types/ipc";
 import { useShape } from "../../hooks/useShape";
@@ -13,35 +13,42 @@ import { Tooltip } from "./Tooltip";
 const TOOLTIP_DELAY = 350;
 
 interface AppCapsuleProps {
-  label: string;
   apps: DockApp[];
   slot: number;
-  /** Only this leading part of the row accepts drops. */
-  pinCount?: number;
 }
 
-export function AppCapsule({ label, apps, slot, pinCount = 0 }: AppCapsuleProps) {
+export function AppCapsule({ apps, slot }: AppCapsuleProps) {
   const shape = useShape();
   const row = useRef<HTMLDivElement>(null);
   const pointer = useMotionValue<number | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
-  const [drag, setDrag] = useState<{ id: string; to: number } | null>(null);
+  const [held, setHeld] = useState<{ id: string; to: number } | null>(null);
   const [tooltip, setTooltip] = useState<string | null>(null);
   const menuOpen = useDockStore((state) => state.menu !== null);
-  const reorderPins = useDockStore((state) => state.reorderPins);
+  const reorderApps = useDockStore((state) => state.reorderApps);
+
+  // An application can close while it is being dragged.
+  const ids = apps.map((app) => app.id);
+  const drag = held && ids.includes(held.id) ? held : null;
+  const lost = held !== drag;
+  useEffect(() => {
+    if (lost) setHeld(null);
+  }, [lost]);
 
   const rest = useCallback(() => {
     pointer.set(null);
     setHovered(null);
   }, [pointer]);
 
+  const middleOf = (id: string) =>
+    row.current!.getBoundingClientRect().left + (ids.indexOf(id) + 0.5) * slot;
+
   // Applications with windows show those; the others just say their name.
   const onHover = (id: string) => {
     setHovered(id);
     if (drag || menuOpen || !row.current) return;
-    const index = apps.findIndex((app) => app.id === id);
-    if (!apps[index]?.windows.length) return leavePreview();
-    hoverApp(id, row.current.getBoundingClientRect().left + (index + 0.5) * slot);
+    if (!apps.find((app) => app.id === id)?.windows.length) return leavePreview();
+    hoverApp(id, middleOf(id));
   };
 
   useEffect(() => {
@@ -60,12 +67,11 @@ export function AppCapsule({ label, apps, slot, pinCount = 0 }: AppCapsuleProps)
     return () => clearTimeout(timer);
   }, [hovered, hoveredIsOpen, drag, menuOpen, tooltip]);
 
-  const ids = apps.map((app) => app.id);
   const order = drag ? move(ids, ids.indexOf(drag.id), drag.to) : ids;
   const tooltipIndex = apps.findIndex((app) => app.id === tooltip);
 
   return (
-    <Capsule background="appBackground" label={label} width={apps.length * slot + CAPSULE_PADDING * 2}>
+    <Capsule background="appBackground" label="Dock applications" width={apps.length * slot + CAPSULE_PADDING * 2}>
       <div
         ref={row}
         className="absolute inset-y-0"
@@ -86,28 +92,22 @@ export function AppCapsule({ label, apps, slot, pinCount = 0 }: AppCapsuleProps)
               app={app}
               index={order.indexOf(app.id)}
               count={apps.length}
-              pinCount={pinCount}
               slot={slot}
               size={iconSize(slot, shape)}
               pointer={pointer}
               onHover={onHover}
-              onDragTo={
-                app.pinned
-                  ? (to) => {
-                      pointer.set(null);
-                      dismissPreview();
-                      setDrag((current) =>
-                        current?.id === app.id && current.to === to ? current : { id: app.id, to },
-                      );
-                    }
-                  : undefined
-              }
+              onChoose={() => showPreview(app.id, middleOf(app.id))}
+              onDragTo={(to) => {
+                pointer.set(null);
+                dismissPreview();
+                setHeld((current) =>
+                  current?.id === app.id && current.to === to ? current : { id: app.id, to },
+                );
+              }}
               onDrop={(to) => {
-                setDrag(null);
-                if (to !== null && to !== ids.indexOf(app.id)) {
-                  const pins = ids.slice(0, pinCount);
-                  reorderPins(move(pins, pins.indexOf(app.id), to));
-                }
+                setHeld(null);
+                const from = ids.indexOf(app.id);
+                if (to !== null && from >= 0 && to !== from) reorderApps(move(ids, from, to));
               }}
             />
           ))}

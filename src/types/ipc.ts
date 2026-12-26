@@ -5,6 +5,8 @@ export interface WindowInfo {
   title: string;
   minimized: boolean;
   active: boolean;
+  /** It asked for the user while something else was active. */
+  attention: boolean;
 }
 
 export interface DockApp {
@@ -13,10 +15,12 @@ export interface DockApp {
   name: string;
   pinned: boolean;
   active: boolean;
+  attention: boolean;
   windows: WindowInfo[];
 }
 
 export interface DockSnapshot {
+  /** From left to right, pinned and running ones mixed. */
   apps: DockApp[];
   /** Applications the user removed from the dock. */
   hidden: LauncherApp[];

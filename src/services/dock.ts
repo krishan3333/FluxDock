@@ -30,12 +30,14 @@ export const dock = {
     invoke<void>("set_dock_regions", { regions, near }),
   icon: (id: string) => invoke<ArrayBuffer>("app_icon", { id }),
   activate: (id: string) => invoke<void>("activate_app", { id }),
-  launch: (id: string) => invoke<void>("launch_app", { id }),
+  /** Opens another window, `elevated` as administrator. */
+  launch: (id: string, elevated = false) => invoke<void>("launch_app", { id, elevated }),
   closeAll: (id: string) => invoke<void>("close_app", { id }),
   focusWindow: (handle: number) => invoke<void>("focus_window", { handle }),
   closeWindow: (handle: number) => invoke<void>("close_window", { handle }),
   setPinned: (id: string, pinned: boolean) => invoke<void>("set_pinned", { id, pinned }),
-  reorderPins: (ids: string[]) => invoke<void>("reorder_pins", { ids }),
+  /** Icons that are not mentioned stay where they are. */
+  reorderApps: (ids: string[]) => invoke<void>("reorder_apps", { ids }),
   setExcluded: (id: string, excluded: boolean) => invoke<void>("set_excluded", { id, excluded }),
   /** Changes the given fields only. */
   setPreferences: (change: Partial<DockPreferences>, revision: number) =>
@@ -48,6 +50,8 @@ export const dock = {
   /** Lets the dock receive typing, which it otherwise never does. */
   takeFocus: () => invoke<void>("take_focus"),
   releaseFocus: (giveBack: boolean) => invoke<void>("release_focus", { giveBack }),
+  /** Minimises everything, or brings it all back. */
+  showDesktop: () => invoke<void>("show_desktop"),
   openPage: (page: SystemPage) => invoke<void>("open_page", { page }),
   restart: () => invoke<void>("restart_app"),
   quit: () => invoke<void>("quit_app"),
@@ -66,6 +70,10 @@ interface DockEvents {
   "dock:pressed-outside": null;
   "dock:visibility": boolean;
   "dock:displays": Display[];
+  /** Something from another program is dragged over the dock. Physical pixels. */
+  "tauri://drag-over": { position: { x: number; y: number } };
+  "tauri://drag-leave": null;
+  "tauri://drag-drop": unknown;
   /** The settings window asks to rearrange the dock. */
   "dock:edit": null;
   /** The global shortcut was pressed. */

@@ -50,6 +50,15 @@ export function move<T>(items: readonly T[], from: number, to: number): T[] {
   return next;
 }
 
+/**
+ * Puts the items named by `ids` in that order, in the places they already take up
+ * together. The others do not move.
+ */
+export function rearrange<T extends { id: string }>(items: readonly T[], ids: readonly string[]): T[] {
+  const moving = ids.flatMap((id) => items.find((item) => item.id === id) ?? []);
+  return items.map((item) => (ids.includes(item.id) ? moving.shift()! : item));
+}
+
 /** Which slot a dragged icon is over, given its left edge. */
 export function slotAt(left: number, slot: number, count: number): number {
   return Math.max(0, Math.min(count - 1, Math.round(left / slot)));
