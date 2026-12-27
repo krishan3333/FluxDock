@@ -17,6 +17,7 @@ export function useAutoHide(): boolean {
   const previewOpen = usePreviewStore((state) => state.preview !== null);
   const attention = useDockStore((state) => state.apps.some((app) => app.attention));
   const expanded = useIslandStore((state) => state.expanded);
+  const noticed = useIslandStore((state) => state.glances.includes("notifications"));
   const tucked = useDockStore((state) => state.tucked);
   const [near, setNear] = useState(false);
 
@@ -25,7 +26,7 @@ export function useAutoHide(): boolean {
     return () => void stop.then((unlisten) => unlisten());
   }, []);
 
-  const wanted = !enabled || near || menuOpen || launcherOpen || previewOpen || expanded || attention;
+  const wanted = !enabled || near || menuOpen || launcherOpen || previewOpen || expanded || attention || noticed;
   useEffect(() => {
     const set = (tucked: boolean) => useDockStore.setState({ tucked });
     if (wanted) return set(false);

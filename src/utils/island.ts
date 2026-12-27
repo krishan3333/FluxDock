@@ -1,7 +1,7 @@
-import type { FocusTimer, InUse, IslandPreferences, Media } from "../types/ipc";
+import type { FocusTimer, InUse, IslandPreferences, Media, Notice } from "../types/ipc";
 
 /** Short-lived news, most important first. */
-export const GLANCES = ["volume", "inUse", "microphone", "battery"] as const;
+export const GLANCES = ["volume", "inUse", "microphone", "battery", "notifications"] as const;
 export type Glance = (typeof GLANCES)[number];
 
 export type IslandMode = "expanded" | Glance | "finished" | "media" | "timer" | "idle";
@@ -33,6 +33,13 @@ export function describeUse({ microphone, camera }: InUse): string | null {
   return `${who} ${names.length > 1 ? "use" : "uses"} the ${device}`;
 }
 
+/** What a click on it does, for those who cannot see it. */
+export function describeNotice({ app, name, title, text }: Notice): string {
+  const content = [title, text].filter(Boolean).join(", ");
+  const who = name || "Notification";
+  return `${content ? `${who}: ${content}` : who}. ${app ? "Open the app" : "Show all notifications"}`;
+}
+
 export function timerIsActive({ phase }: FocusTimer): boolean {
   return phase === "running" || phase === "paused";
 }
@@ -62,12 +69,15 @@ export const TRANSPORT_HEIGHT = 36;
 export const VOLUME_HEIGHT = 36;
 export const TIMER_HEIGHT = 40;
 export const IN_USE_HEIGHT = 20;
+export const NOTICES_TITLE_HEIGHT = 22;
+export const NOTICE_HEIGHT = 44;
 
 const WIDTHS: Record<Exclude<IslandMode, "idle" | "media" | "expanded">, number> = {
   volume: 236,
   inUse: 288,
   microphone: 188,
   battery: 172,
+  notifications: 320,
   finished: 164,
   timer: 124,
 };
@@ -83,13 +93,15 @@ interface Devices {
   awake: boolean;
   /** Something uses the microphone or the camera. */
   inUse: boolean;
+  /** How many notifications are listed. */
+  notices: number;
   height: number;
 }
 
 export function islandSize(
   mode: IslandMode,
   { timer, media }: Pick<IslandInputs, "timer" | "media">,
-  { hasVolume, microphoneMuted, awake, inUse, height }: Devices,
+  { hasVolume, microphoneMuted, awake, inUse, notices, height }: Devices,
 ): IslandSize {
   switch (mode) {
     case "expanded": {
@@ -98,6 +110,7 @@ export function islandSize(
       if (media) rows.push(TRACK_HEIGHT, TRANSPORT_HEIGHT);
       if (media?.durationMs) rows.push(PROGRESS_HEIGHT);
       if (inUse) rows.push(IN_USE_HEIGHT);
+      if (notices) rows.push(NOTICES_TITLE_HEIGHT + notices * NOTICE_HEIGHT);
       const content = rows.reduce((total, row) => total + row, SECTION_GAP * (rows.length - 1));
       return { width: EXPANDED_WIDTH, height: content + EXPANDED_PADDING * 2 };
     }

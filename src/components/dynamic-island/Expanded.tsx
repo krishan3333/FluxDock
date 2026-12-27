@@ -35,6 +35,7 @@ import { IconButton } from "../common/IconButton";
 import { Slider } from "../common/Slider";
 import { Artwork } from "./Artwork";
 import { volumeIcon } from "./icons";
+import { NoticeList } from "./Notices";
 import { TimerRing } from "./TimerRing";
 import { Visualizer } from "./Visualizer";
 
@@ -45,6 +46,7 @@ export function Expanded() {
       className="flex size-full flex-col justify-end"
       style={{ padding: EXPANDED_PADDING, gap: SECTION_GAP }}
     >
+      <NoticeList />
       <InUseRow />
       {media && <Player media={media} />}
       <VolumeRow />

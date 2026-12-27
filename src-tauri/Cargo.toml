@@ -30,6 +30,7 @@ windows-numerics = "0.3"
 # Kept in step with the version Tauri itself uses, so only one copy is built.
 version = "0.62"
 features = [
+    "ApplicationModel",
     "Devices_Radios",
     "Foundation_Numerics",
     "Media_Control",
@@ -39,6 +40,8 @@ features = [
     "System",
     "UI_Composition",
     "UI_Composition_Desktop",
+    "UI_Notifications",
+    "UI_Notifications_Management",
     "Win32_Devices_FunctionDiscovery",
     "Win32_Foundation",
     "Win32_Globalization",
@@ -86,7 +89,7 @@ features = [
 
 [dev-dependencies.windows]
 version = "0.62"
-features = ["Win32_System_StationsAndDesktops"]
+features = ["Data_Xml_Dom", "Win32_System_StationsAndDesktops"]
 
 [profile.dev.package."*"]
 opt-level = 1

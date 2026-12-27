@@ -12,7 +12,7 @@ use tauri::{
 
 use super::{DockState, Visibility};
 use crate::{
-    events,
+    events, notifications,
     platform::{
         actions,
         backdrop::Backdrop,
@@ -228,6 +228,7 @@ pub fn set_regions(app: &AppHandle, regions: Vec<Region>, near: Option<Region>) 
 pub fn change_visibility(app: &AppHandle, edit: impl FnOnce(&mut Visibility) + Send + 'static) {
     on_main(app, move |app, window| {
         let visible = app.state::<DockState>().change_visibility(edit);
+        notifications::refresh(app);
         if window.is_visible().is_ok_and(|current| current == visible) {
             return;
         }

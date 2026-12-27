@@ -35,6 +35,8 @@ export interface IslandPreferences {
   battery: boolean;
   /** A program starts to use the microphone or the camera. */
   inUse: boolean;
+  /** Reads what other programs tell the user. Off until the user asks for it. */
+  notifications: boolean;
 }
 
 /** Ranges and defaults live in `src-tauri/src/settings/dock.rs`. */
@@ -252,6 +254,29 @@ export interface InUse {
   camera: string[];
 }
 
+/** A Windows notification that arrived lately. */
+export interface Notice {
+  id: string;
+  /** The application to open and whose icon to show, if it is known. */
+  app: string | null;
+  /** Who sent it. */
+  name: string;
+  title: string;
+  text: string;
+}
+
+export interface Notices {
+  /** Latest first. */
+  notices: Notice[];
+  /** The first one is worth showing by itself. */
+  news: boolean;
+  /** Grows with every change, because events can overtake each other. */
+  revision: number;
+}
+
+/** `off` means that the user turned off all notifications in Windows. */
+export type NotificationAccess = "allowed" | "undecided" | "denied" | "off";
+
 /** Where a live preview goes, in physical pixels relative to the dock window. */
 export interface Preview {
   handle: number;
@@ -391,6 +416,8 @@ export type SystemPage =
   | "network"
   | "nightLight"
   | "notifications"
+  | "notificationAccess"
+  | "notificationSettings"
   | "printers"
   | "privacy"
   | "quickSettings"

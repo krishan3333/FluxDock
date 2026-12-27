@@ -16,10 +16,10 @@ use windows::Win32::{
 
 use super::{
     com::{take_string, ComGuard},
-    identity::{property, start_menu_identity},
+    identity::{property, shell_item, start_menu_identity},
 };
 use crate::{
-    applications::{is_worth_listing, AppIdentity},
+    applications::{is_worth_listing, AppIdentity, LaunchTarget},
     utils::Result,
 };
 
@@ -38,28 +38,36 @@ pub fn installed() -> Result<Vec<AppIdentity>> {
                 break;
             }
             let [Some(item)] = next else { break };
-            apps.extend(describe(&item));
+            apps.extend(item.cast().ok().and_then(|item| describe(&item)));
         }
     }
     Ok(apps)
 }
 
-fn describe(item: &IShellItem) -> Option<AppIdentity> {
-    let item: IShellItem2 = item.cast().ok()?;
+/// The application with this AppUserModelID, if it can be started.
+pub fn find(id: &str) -> Option<AppIdentity> {
+    if id.is_empty() {
+        return None; // The shell would answer with the folder itself.
+    }
+    let _com = ComGuard::new();
+    describe(&shell_item(&LaunchTarget::AppUserModelId(id.to_owned())).ok()?)
+}
+
+fn describe(item: &IShellItem2) -> Option<AppIdentity> {
     let name = unsafe { item.GetDisplayName(SIGDN_NORMALDISPLAY) }
         .ok()
         .and_then(take_string)?;
     let id = unsafe { item.GetDisplayName(SIGDN_PARENTRELATIVEPARSING) }
         .ok()
         .and_then(take_string)?;
-    let target = property(&item, &PKEY_Link_TargetParsingPath);
+    let target = property(item, &PKEY_Link_TargetParsingPath);
     if !is_worth_listing(&name, target.as_deref()) {
         return None;
     }
     // A program started without arguments is known by its path, the same way
     // its windows are, so that the dock and the launcher agree on what it is.
     let executable = target.map(PathBuf::from).filter(|path| {
-        is_program(path) && path.is_file() && property(&item, &PKEY_Link_Arguments).is_none()
+        is_program(path) && path.is_file() && property(item, &PKEY_Link_Arguments).is_none()
     });
     Some(start_menu_identity(id, name, executable))
 }
@@ -81,5 +89,13 @@ mod tests {
         assert!(apps
             .iter()
             .any(|app| app.id == "app:microsoft.windows.explorer"));
+    }
+
+    #[test]
+    fn finds_one_by_its_id() {
+        let explorer = find("Microsoft.Windows.Explorer").unwrap();
+        assert_eq!(explorer.id, "app:microsoft.windows.explorer");
+        assert!(find("Nothing.Like.This").is_none());
+        assert!(find("").is_none());
     }
 }

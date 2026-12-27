@@ -16,6 +16,7 @@ export function useIslandLayout(): { mode: IslandMode; width: number; height: nu
         microphoneMuted: state.microphoneMuted === true,
         awake: state.awake,
         inUse: describeUse(state.inUse) !== null,
+        notices: state.notices.length,
         height,
       });
       return { mode, ...size };

@@ -18,6 +18,8 @@
     "allow-reset-preferences",
     "allow-set-launch-on-startup",
     "allow-open-log",
+    "allow-open-page",
+    "allow-notification-access",
     "allow-edit-dock",
     "allow-find-places",
     "allow-open-place",

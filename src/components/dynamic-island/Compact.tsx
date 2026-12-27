@@ -1,12 +1,13 @@
-import { BellRing, Camera, Coffee, Mic, MicOff, Pause, Play } from "lucide-react";
+import { BellOff, BellRing, Camera, Coffee, Mic, MicOff, Pause, Play } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCountdown } from "../../hooks/useCountdown";
 import { useIslandStore } from "../../stores/islandStore";
-import { describeUse, type IslandMode, timerIsActive } from "../../utils/island";
+import { describeNotice, describeUse, type IslandMode, timerIsActive } from "../../utils/island";
 import { IconButton } from "../common/IconButton";
 import { Slider } from "../common/Slider";
 import { Artwork } from "./Artwork";
 import { batteryIcon, volumeIcon } from "./icons";
+import { NoticeImage, NoticeText } from "./Notices";
 import { TimerRing } from "./TimerRing";
 import { Visualizer } from "./Visualizer";
 
@@ -18,6 +19,7 @@ const VIEWS: Record<CompactMode, () => ReactNode> = {
   inUse: InUseView,
   microphone: MicrophoneView,
   battery: BatteryView,
+  notifications: NoticeView,
   finished: FinishedView,
   media: MediaView,
   timer: TimerView,
@@ -120,6 +122,28 @@ function BatteryView() {
       <Icon size={20} strokeWidth={1.75} className={low ? "text-warning" : "text-accent"} />
       <span>{text}</span>
       <span className="text-ink-muted tabular-nums">{battery.percent}%</span>
+    </Pill>
+  );
+}
+
+function NoticeView() {
+  const notice = useIslandStore((state) => state.notices[0]);
+  const unopened = useIslandStore((state) => state.unopened);
+  const openNotice = useIslandStore((state) => state.openNotice);
+  if (unopened !== null) {
+    const text = `Could not open ${unopened}`;
+    return (
+      <Pill label={text}>
+        <BellOff size={17} strokeWidth={1.75} className="text-warning shrink-0" />
+        <span className="truncate">{text}</span>
+      </Pill>
+    );
+  }
+  if (!notice) return null;
+  return (
+    <Pill label={describeNotice(notice)} onClick={() => openNotice(notice)}>
+      <NoticeImage notice={notice} size={28} />
+      <NoticeText notice={notice} />
     </Pill>
   );
 }

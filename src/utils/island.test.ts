@@ -4,6 +4,7 @@ import {
   formatClock,
   type IslandInputs,
   islandMode,
+  describeNotice,
   describeUse,
   islandSize,
   newlyInUse,
@@ -28,7 +29,7 @@ const media = (playing: boolean): Media => ({
   durationMs: 60_000,
   rate: 1,
 });
-const shows = { enabled: true, media: true, volume: true, microphone: true, battery: true, inUse: true };
+const shows = { enabled: true, media: true, volume: true, microphone: true, battery: true, inUse: true, notifications: false };
 const mode = (inputs: Partial<IslandInputs>) =>
   islandMode({ expanded: false, glances: [], timer: timer("idle"), media: null, listening: false, shows, ...inputs });
 
@@ -88,13 +89,33 @@ describe("use of the microphone and camera", () => {
   });
 });
 
+describe("notifications", () => {
+  const wanted = { ...shows, notifications: true };
+
+  it("are shown only when the user asked for them, after everything else", () => {
+    expect(mode({ glances: ["notifications"] })).toBe("idle");
+    expect(mode({ shows: wanted, glances: ["notifications"], media: media(true) })).toBe("notifications");
+    expect(mode({ shows: wanted, glances: ["notifications", "battery"] })).toBe("battery");
+  });
+
+  it("say what they are about and what a click does", () => {
+    const notice = { id: "1", app: "app:mail", name: "Mail", title: "Ada", text: "Lunch?" };
+    expect(describeNotice(notice)).toBe("Mail: Ada, Lunch?. Open the app");
+    expect(describeNotice({ ...notice, app: null, name: "", title: "", text: "" })).toBe(
+      "Notification. Show all notifications",
+    );
+  });
+});
+
 describe("island measurements", () => {
   it("makes room only for what exists", () => {
-    const devices = { hasVolume: true, microphoneMuted: false, awake: false, inUse: false, height: 56 };
+    const devices = { hasVolume: true, microphoneMuted: false, awake: false, inUse: false, notices: 0, height: 56 };
     const plain = islandSize("expanded", { timer: timer("idle"), media: null }, devices);
     const music = islandSize("expanded", { timer: timer("idle"), media: media(true) }, devices);
     expect(plain.height).toBe(114);
     expect(music.height).toBeGreaterThan(plain.height);
+    const noticed = islandSize("expanded", { timer: timer("idle"), media: null }, { ...devices, notices: 2 });
+    expect(noticed.height).toBe(plain.height + 22 + 2 * 44 + 10);
     const both = islandSize("media", { timer: timer("running"), media: media(true) }, devices);
     expect(both.width).toBe(308);
   });

@@ -31,7 +31,7 @@ use crate::{
     utils::Result,
 };
 
-const PATIENCE: Duration = Duration::from_secs(3);
+pub(super) const PATIENCE: Duration = Duration::from_secs(3);
 /// A new track causes a burst of events; this merges them.
 const SETTLE: Duration = Duration::from_millis(50);
 const MAX_ARTWORK_BYTES: u32 = 8 * 1024 * 1024;
@@ -297,7 +297,7 @@ impl Drop for Player {
 
 /// How long ago a Windows timestamp was. Some players leave it unset, which
 /// would otherwise look like centuries.
-fn age_of(ticks: i64) -> Duration {
+pub(super) fn age_of(ticks: i64) -> Duration {
     let since_1970 = Duration::from_micros(u64::try_from(ticks).unwrap_or(0) / 10)
         .checked_sub(Duration::from_secs(WINDOWS_TO_UNIX_EPOCH));
     since_1970

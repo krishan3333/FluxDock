@@ -221,6 +221,9 @@ pub enum SystemPage {
     Network,
     NightLight,
     Notifications,
+    /// Which programs may read them.
+    NotificationAccess,
+    NotificationSettings,
     Printers,
     Privacy,
     QuickSettings,
@@ -256,6 +259,8 @@ pub fn open_page(page: SystemPage) -> Result<()> {
         SystemPage::Network => "ms-settings:network-status",
         SystemPage::NightLight => "ms-settings:nightlight",
         SystemPage::Notifications => "ms-actioncenter:",
+        SystemPage::NotificationAccess => "ms-settings:privacy-notifications",
+        SystemPage::NotificationSettings => "ms-settings:notifications",
         SystemPage::Printers => "ms-settings:printers",
         SystemPage::Privacy => "ms-settings:privacy",
         SystemPage::QuickSettings => "ms-actioncenter:controlcenter/&showFooter=true",

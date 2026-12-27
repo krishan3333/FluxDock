@@ -19,6 +19,7 @@ import { AppImage } from "../common/AppImage";
 import { ShortcutButton } from "../launcher/ShortcutButton";
 import { AppPicker } from "./AppPicker";
 import { Button, Card, RangeRow, Row, Segmented, Switch, SwitchRow } from "./controls";
+import { NotificationRows } from "./NotificationRows";
 import { ReorderList } from "./ReorderList";
 import { DockStyle } from "./DockStyle";
 import { WeatherSettings } from "./WeatherSettings";
@@ -451,6 +452,11 @@ export function Widgets() {
             onChange={(shown) => change({ island: { ...island, [part]: shown } })}
           />
         ))}
+        <NotificationRows
+          checked={island.notifications}
+          disabled={!island.enabled}
+          onChange={(notifications) => change({ island: { ...island, notifications } })}
+        />
       </Card>
     </>
   );

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { PreferenceSnapshot, SettingsState } from "../types/ipc";
+import type { NotificationAccess, PreferenceSnapshot, SettingsState, SystemPage } from "../types/ipc";
 
 /** What only the settings window may ask for. */
 export const settings = {
@@ -10,5 +10,8 @@ export const settings = {
   reset: () => invoke<PreferenceSnapshot>("reset_preferences"),
   /** Starts rearranging, in the dock itself. */
   editDock: () => invoke<void>("edit_dock"),
+  /** `ask` lets Windows put the question to the user first. */
+  notificationAccess: (ask: boolean) => invoke<NotificationAccess>("notification_access", { ask }),
+  openPage: (page: SystemPage) => invoke<void>("open_page", { page }),
   openLog: () => invoke<void>("open_log"),
 };
