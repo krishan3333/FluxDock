@@ -6,6 +6,7 @@ import { connectIsland } from "./stores/islandStore";
 import { connectLauncher } from "./stores/launcherStore";
 import { connectPreviews } from "./stores/previewStore";
 import { connectSystem } from "./stores/systemStore";
+import { connectTodos } from "./stores/todoStore";
 import { connectWeather } from "./stores/weatherStore";
 
 export function connect() {
@@ -16,6 +17,7 @@ export function connect() {
     connectWeather,
     connectLauncher,
     connectClipboard,
+    connectTodos,
     connectPreviews,
   ];
   for (const part of parts) {

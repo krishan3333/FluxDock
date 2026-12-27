@@ -69,6 +69,8 @@ export const useIslandStore = create<IslandStore>()((set, get) => ({
 
   setExpanded: (expanded) => {
     if (get().expanded === expanded) return;
+    // A reminder is shown even then, but there is nothing behind it to open.
+    if (expanded && !useDockStore.getState().preferences.island.enabled) return;
     // The controls already show what the news was about.
     if (expanded) dropGlances();
     set({ expanded });

@@ -62,6 +62,21 @@ describe("island priorities", () => {
     expect(mode({ media: media(true), listening: true, timer: timer("finished") })).toBe("finished");
   });
 
+  it("keeps a reminder until it is answered, below short news", () => {
+    const ongoing = { reminding: true, media: media(true), timer: timer("finished") };
+    expect(mode(ongoing)).toBe("reminder");
+    expect(mode({ ...ongoing, glances: ["volume"] })).toBe("volume");
+    const noticed = { ...ongoing, shows: { ...shows, notifications: true }, glances: ["notifications" as const] };
+    expect(mode(noticed)).toBe("notifications");
+    expect(mode({ ...noticed, glances: [] })).toBe("reminder");
+    const off = { ...ongoing, shows: { ...shows, enabled: false }, glances: ["volume" as const] };
+    expect(mode(off)).toBe("reminder");
+    expect(mode({ ...off, expanded: true })).toBe("reminder");
+    expect(mode({ ...off, reminding: false })).toBe("idle");
+    expect(mode({ ...ongoing, reminding: false })).toBe("finished");
+    expect(mode({ ...ongoing, expanded: true })).toBe("expanded");
+  });
+
   it("prefers a running timer over paused music, then lets paused music go", () => {
     expect(mode({ media: media(false), listening: true, timer: timer("running") })).toBe("timer");
     expect(mode({ media: media(false), listening: true })).toBe("media");

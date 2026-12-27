@@ -15,12 +15,12 @@ import { TrayCard } from "./TrayCard";
 import { VolumeCard } from "./VolumeCard";
 import { WeatherCard } from "./WeatherCard";
 
-const CARDS: Record<CardKind, { label: string; Content: () => React.ReactNode }> = {
+const CARDS: Record<CardKind, { label: string; width?: number; Content: () => React.ReactNode }> = {
   performance: { label: "Processor and memory", Content: PerformanceCard },
   network: { label: "Network", Content: NetworkCard },
   volume: { label: "Volume", Content: VolumeCard },
   battery: { label: "Battery", Content: BatteryCard },
-  clock: { label: "Calendar", Content: ClockCard },
+  clock: { label: "Calendar and to-dos", width: 604, Content: ClockCard },
   weather: { label: "Weather", Content: WeatherCard },
   tray: { label: "App tray", Content: TrayCard },
 };
@@ -31,9 +31,9 @@ interface WidgetCardProps {
 }
 
 export function WidgetCard({ menu, viewport }: WidgetCardProps) {
-  const { label, Content } = CARDS[menu.card];
+  const { label, width, Content } = CARDS[menu.card];
   return (
-    <Card label={label} anchor={menu.anchor} viewport={viewport}>
+    <Card label={label} anchor={menu.anchor} viewport={viewport} width={width}>
       <Content />
     </Card>
   );

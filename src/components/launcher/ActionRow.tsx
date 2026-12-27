@@ -1,10 +1,14 @@
 import {
   AppWindow,
+  BellPlus,
   Calculator,
+  CalendarDays,
   ClipboardList,
   Coffee,
   FolderSearch,
   Globe,
+  Info,
+  ListTodo,
   Lock,
   type LucideIcon,
   MonitorDown,
@@ -48,6 +52,12 @@ function iconOf(action: Action): LucideIcon {
       return action.place === "files" ? FolderSearch : Globe;
     case "clipboard":
       return ClipboardList;
+    case "todo":
+      return action.when && action.when.kind !== "day" ? BellPlus : ListTodo;
+    case "todoList":
+      return CalendarDays;
+    case "explain":
+      return Info;
     case "showDesktop":
       return MonitorDown;
     case "editDock":
@@ -113,7 +123,7 @@ export const ActionRow = memo(function ActionRow({ row, index, total, selected, 
           </span>
         </>
       )}
-      {(selected || asking) && (
+      {((selected && row.hint) || asking) && (
         <span className="text-ink-muted shrink-0 text-[11px]">
           {asking ? "Enter again to confirm" : `${row.hint} ↵`}
         </span>

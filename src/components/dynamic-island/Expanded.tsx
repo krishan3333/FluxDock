@@ -36,6 +36,7 @@ import { Slider } from "../common/Slider";
 import { Artwork } from "./Artwork";
 import { volumeIcon } from "./icons";
 import { NoticeList } from "./Notices";
+import { ReminderRow } from "./Reminder";
 import { TimerRing } from "./TimerRing";
 import { Visualizer } from "./Visualizer";
 
@@ -48,6 +49,7 @@ export function Expanded() {
     >
       <NoticeList />
       <InUseRow />
+      <ReminderRow />
       {media && <Player media={media} />}
       <VolumeRow />
       <TimerRow />

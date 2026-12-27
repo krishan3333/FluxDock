@@ -50,6 +50,8 @@
     "allow-set-metering",
     "allow-control-timer",
     "allow-keep-awake",
+    "allow-todos",
+    "allow-change-todos",
     "allow-power",
     "allow-open-place",
     "allow-copy-text",

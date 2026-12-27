@@ -8,6 +8,7 @@ import { Slider } from "../common/Slider";
 import { Artwork } from "./Artwork";
 import { batteryIcon, volumeIcon } from "./icons";
 import { NoticeImage, NoticeText } from "./Notices";
+import { Reminder, useReminderLabel } from "./Reminder";
 import { TimerRing } from "./TimerRing";
 import { Visualizer } from "./Visualizer";
 
@@ -20,6 +21,7 @@ const VIEWS: Record<CompactMode, () => ReactNode> = {
   microphone: MicrophoneView,
   battery: BatteryView,
   notifications: NoticeView,
+  reminder: ReminderView,
   finished: FinishedView,
   media: MediaView,
   timer: TimerView,
@@ -144,6 +146,14 @@ function NoticeView() {
     <Pill label={describeNotice(notice)} onClick={() => openNotice(notice)}>
       <NoticeImage notice={notice} size={28} />
       <NoticeText notice={notice} />
+    </Pill>
+  );
+}
+
+function ReminderView() {
+  return (
+    <Pill label={useReminderLabel()}>
+      <Reminder lines={1} />
     </Pill>
   );
 }

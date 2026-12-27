@@ -36,6 +36,8 @@ pub enum Error {
     ClipGone,
     #[error("That notification is no longer there")]
     NoticeGone,
+    #[error("{0}")]
+    Todo(&'static str),
     #[error("That address cannot be opened")]
     Address,
     #[error("The weather service could not be reached")]

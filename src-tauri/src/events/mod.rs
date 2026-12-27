@@ -11,6 +11,7 @@ use crate::{
     notifications::NoticesView,
     platform::{screen, user},
     system::{Metrics, Network},
+    todos::TodosView,
     weather::WeatherView,
 };
 
@@ -73,6 +74,10 @@ pub fn toggle_clipboard(app: &AppHandle) {
 
 pub fn clips(app: &AppHandle, clips: &[ClipView]) {
     emit(app, "clipboard:clips", clips);
+}
+
+pub fn todos(app: &AppHandle, todos: &TodosView) {
+    emit(app, "todos:changed", todos);
 }
 
 pub fn in_use(app: &AppHandle, in_use: &InUse) {

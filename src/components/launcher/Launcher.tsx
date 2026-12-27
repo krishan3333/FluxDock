@@ -13,6 +13,7 @@ import {
   useLauncherStore,
 } from "../../stores/launcherStore";
 import { useSystemStore } from "../../stores/systemStore";
+import { useClock } from "../../hooks/useClock";
 import { type Direction, moveSelection } from "../../utils/grid";
 import { countOf, findAll, type Row, type Section } from "../../utils/palette";
 import { ActionRow } from "./ActionRow";
@@ -36,6 +37,8 @@ export function Launcher() {
   const muted = useIslandStore((state) => state.volume?.muted ?? false);
   const awake = useIslandStore((state) => state.awake);
   const locale = useSystemStore((state) => state.region?.locale);
+  const hour24 = useSystemStore((state) => state.region?.hour24);
+  const now = useClock();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(-1);
   /** The row that waits to be chosen a second time. */
@@ -59,7 +62,7 @@ export function Launcher() {
     if (!apps) return [];
     const known = new Map([...apps, ...pinned].map((app) => [app.id, app]));
     if (query.trim()) {
-      return findAll({ query, apps: [...known.values()], docked, muted, awake, webSearch, locale });
+      return findAll({ query, apps: [...known.values()], docked, muted, awake, webSearch, locale, hour24, now: new Date() });
     }
     const all: Section[] = [
       { kind: "apps", title: "Pinned", apps: pinned },
@@ -67,7 +70,7 @@ export function Launcher() {
       { kind: "apps", title: "All apps", apps },
     ];
     return all.filter((section) => countOf(section) > 0);
-  }, [apps, pinned, recent, query, docked, muted, awake, webSearch, locale]);
+  }, [apps, pinned, recent, query, docked, muted, awake, webSearch, locale, hour24, now]);
   const total = sections.reduce((sum, section) => sum + countOf(section), 0);
   const current = Math.min(selected, total - 1);
   // The keyboard may be ahead of the scrolling.
@@ -151,6 +154,7 @@ export function Launcher() {
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
+          useLauncherStore.setState({ problem: null });
           setBatches(1);
           setAsking(null);
           // The best match is ready to be opened.
