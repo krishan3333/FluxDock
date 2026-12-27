@@ -5,10 +5,14 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{
     applications::{DockSnapshot, LauncherApp},
+    clipboard::ClipView,
     dock::{DockState, PreferenceSnapshot, Surroundings},
-    island::{Battery, MediaView, TimerView, Volume},
+    island::{Battery, InUse, MediaView, TimerView, Volume},
+    notifications::NoticesView,
     platform::{screen, user},
     system::{Metrics, Network},
+    todos::TodosView,
+    weather::WeatherView,
 };
 
 /// Each window listens only to what it shows.
@@ -63,6 +67,27 @@ pub fn toggle_launcher(app: &AppHandle) {
     emit(app, "launcher:toggle", ());
 }
 
+/// The clipboard history's global shortcut was pressed.
+pub fn toggle_clipboard(app: &AppHandle) {
+    emit(app, "clipboard:toggle", ());
+}
+
+pub fn clips(app: &AppHandle, clips: &[ClipView]) {
+    emit(app, "clipboard:clips", clips);
+}
+
+pub fn todos(app: &AppHandle, todos: &TodosView) {
+    emit(app, "todos:changed", todos);
+}
+
+pub fn in_use(app: &AppHandle, in_use: &InUse) {
+    emit(app, "island:in-use", in_use);
+}
+
+pub fn awake(app: &AppHandle, awake: bool) {
+    emit(app, "island:awake", awake);
+}
+
 /// Something else took the keyboard.
 pub fn close_launcher(app: &AppHandle) {
     emit(app, "launcher:close", ());
@@ -78,6 +103,10 @@ pub fn metrics(app: &AppHandle, metrics: Metrics) {
 
 pub fn network(app: &AppHandle, network: Option<Network>) {
     emit(app, "system:network", network);
+}
+
+pub fn weather(app: &AppHandle, weather: &WeatherView) {
+    emit(app, "weather:view", weather);
 }
 
 /// Every change, unlike `battery`, which is only for news.
@@ -143,6 +172,10 @@ pub fn media(app: &AppHandle, media: Option<MediaView>) {
 
 pub fn battery(app: &AppHandle, battery: Battery) {
     emit(app, "island:battery", battery);
+}
+
+pub fn notifications(app: &AppHandle, notices: &NoticesView) {
+    emit(app, "island:notifications", notices);
 }
 
 pub fn timer(app: &AppHandle, timer: TimerView) {

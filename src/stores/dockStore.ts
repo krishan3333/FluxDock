@@ -6,7 +6,7 @@ import { dismissPreview } from "./previewStore";
 import type { Display, DockApp, DockPreferences, LauncherApp, Surroundings, TrayApp } from "../types/ipc";
 
 /** The small window above a widget. */
-export type CardKind = "performance" | "network" | "volume" | "battery" | "clock" | "tray";
+export type CardKind = "performance" | "network" | "volume" | "battery" | "clock" | "weather" | "tray";
 
 export type Menu =
   | { kind: "card"; card: CardKind; anchor: number }

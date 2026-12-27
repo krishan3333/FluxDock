@@ -119,6 +119,8 @@ pub struct DockState {
     pub return_to: AtomicI64,
     /// The launcher's global shortcut works.
     pub shortcut_ready: AtomicBool,
+    /// So does the one of the clipboard history, while that is on.
+    pub clipboard_shortcut_ready: AtomicBool,
     pub regions: Arc<HitRegions>,
     pub native_backdrop: AtomicBool,
     /// Held while preferences change, so that changes follow one another.
@@ -153,6 +155,7 @@ impl DockState {
             focused: AtomicBool::new(false),
             return_to: AtomicI64::new(0),
             shortcut_ready: AtomicBool::new(true),
+            clipboard_shortcut_ready: AtomicBool::new(true),
             regions: Arc::default(),
             native_backdrop: AtomicBool::new(false),
             changing: Mutex::default(),
@@ -191,6 +194,14 @@ impl DockState {
         let live = self.live();
         let app = live.snapshot.apps.iter().find(|app| app.id == id);
         app.cloned().ok_or(Error::UnknownApp)
+    }
+
+    /// A fullscreen application is in front, perhaps with the dock above it.
+    pub fn is_fullscreen(&self) -> bool {
+        self.visibility
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .fullscreen
     }
 
     pub fn is_visible(&self) -> bool {
@@ -265,6 +276,13 @@ impl DockState {
             .map(|window| window.app.clone())
             .or_else(|| self.library().find(id).cloned())
             .ok_or(Error::UnknownApp)
+    }
+
+    /// A window of this application, in the dock or not.
+    pub fn window_of(&self, id: &str) -> Option<i64> {
+        let live = self.live();
+        let window = live.windows.iter().find(|window| window.app.id == id);
+        window.map(|window| window.window.handle)
     }
 
     /// Guards against the UI naming a window the dock does not list.

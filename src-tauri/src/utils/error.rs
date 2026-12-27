@@ -10,7 +10,7 @@ pub enum Error {
     Tauri(#[from] tauri::Error),
     #[error("Could not access a file: {0}")]
     Io(#[from] std::io::Error),
-    #[error("Could not encode an icon: {0}")]
+    #[error("Could not encode a picture: {0}")]
     Encoding(#[from] png::EncodingError),
     #[error("Could not read an icon: {0}")]
     Icon(String),
@@ -28,6 +28,26 @@ pub enum Error {
     Refused,
     #[error("Windows does not remember that network")]
     UnknownNetwork,
+    #[error("That sound device is not connected")]
+    UnknownDevice,
+    #[error("The brightness of this screen cannot be changed")]
+    Brightness,
+    #[error("It is no longer in the clipboard history")]
+    ClipGone,
+    #[error("That notification is no longer there")]
+    NoticeGone,
+    #[error("{0}")]
+    Todo(&'static str),
+    #[error("That address cannot be opened")]
+    Address,
+    #[error("The weather service could not be reached")]
+    Unreachable,
+    #[error("The weather service gave no usable answer")]
+    BadAnswer,
+    #[error("Turn on the weather first")]
+    WeatherOff,
+    #[error("Type between 2 and 80 letters")]
+    PlaceName,
 }
 
 /// Commands report errors to the UI as plain text.

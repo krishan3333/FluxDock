@@ -1,27 +1,27 @@
-import { Mic, MicOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { system } from "../../services/system";
 import type { CardKind, Menu } from "../../stores/dockStore";
-import { useIslandStore } from "../../stores/islandStore";
 import { useSystemStore } from "../../stores/systemStore";
 import type { BatteryDetails } from "../../types/ipc";
 import { formatDuration } from "../../utils/calendar";
-import { IconButton } from "../common/IconButton";
-import { Slider } from "../common/Slider";
-import { batteryIcon, volumeIcon } from "../dynamic-island/icons";
+import { batteryIcon } from "../dynamic-island/icons";
 import { gigabytes } from "../widgets/PerformanceCapsule";
 import { Sparkline } from "../widgets/Sparkline";
+import { BrightnessRow } from "./BrightnessRow";
 import { Bar, Card, CardLinks } from "./Card";
 import { ClockCard } from "./ClockCard";
 import { NetworkCard } from "./NetworkCard";
 import { TrayCard } from "./TrayCard";
+import { VolumeCard } from "./VolumeCard";
+import { WeatherCard } from "./WeatherCard";
 
-const CARDS: Record<CardKind, { label: string; Content: () => React.ReactNode }> = {
+const CARDS: Record<CardKind, { label: string; width?: number; Content: () => React.ReactNode }> = {
   performance: { label: "Processor and memory", Content: PerformanceCard },
   network: { label: "Network", Content: NetworkCard },
   volume: { label: "Volume", Content: VolumeCard },
   battery: { label: "Battery", Content: BatteryCard },
-  clock: { label: "Calendar", Content: ClockCard },
+  clock: { label: "Calendar and to-dos", width: 604, Content: ClockCard },
+  weather: { label: "Weather", Content: WeatherCard },
   tray: { label: "App tray", Content: TrayCard },
 };
 
@@ -31,9 +31,9 @@ interface WidgetCardProps {
 }
 
 export function WidgetCard({ menu, viewport }: WidgetCardProps) {
-  const { label, Content } = CARDS[menu.card];
+  const { label, width, Content } = CARDS[menu.card];
   return (
-    <Card label={label} anchor={menu.anchor} viewport={viewport}>
+    <Card label={label} anchor={menu.anchor} viewport={viewport} width={width}>
       <Content />
     </Card>
   );
@@ -60,45 +60,6 @@ function PerformanceCard() {
       </div>
       <Bar value={metrics?.memory ?? 0} warning={(metrics?.memory ?? 0) >= 90} />
       <CardLinks links={[["taskManager", "Open Task Manager"]]} />
-    </>
-  );
-}
-
-function VolumeCard() {
-  const volume = useIslandStore((state) => state.volume);
-  const microphoneMuted = useIslandStore((state) => state.microphoneMuted);
-  const setVolume = useIslandStore((state) => state.setVolume);
-  const setMuted = useIslandStore((state) => state.setMuted);
-  const Microphone = microphoneMuted ? MicOff : Mic;
-  return (
-    <>
-      {volume ? (
-        <div className="flex items-center gap-2">
-          <IconButton
-            icon={volumeIcon(volume)}
-            label={volume.muted ? "Unmute" : "Mute"}
-            onClick={() => setMuted(!volume.muted)}
-          />
-          <Slider label="Volume" value={volume.level} dimmed={volume.muted} onChange={setVolume} />
-          <span className="w-9 text-right font-semibold tabular-nums">{volume.level}%</span>
-        </div>
-      ) : (
-        <div className="text-ink-muted">No sound device</div>
-      )}
-      {microphoneMuted !== null && (
-        <div className="text-ink-muted mt-2 flex items-center gap-2">
-          <span className="grid size-8 place-items-center">
-            <Microphone size={16} strokeWidth={1.75} />
-          </span>
-          {microphoneMuted ? "Microphone is muted" : "Microphone is on"}
-        </div>
-      )}
-      <CardLinks
-        links={[
-          ["mixer", "Volume of each app"],
-          ["sound", "Sound settings"],
-        ]}
-      />
     </>
   );
 }
@@ -145,6 +106,7 @@ function BatteryCard() {
         <span>Energy saver</span>
         <span>{details ? (details.saver ? "On" : "Off") : "–"}</span>
       </div>
+      <BrightnessRow />
       <CardLinks
         links={[
           ["quickSettings", "Quick settings"],

@@ -5,6 +5,7 @@ import { useDockStore } from "../stores/dockStore";
 import { useIslandStore } from "../stores/islandStore";
 import { useLauncherStore } from "../stores/launcherStore";
 import { usePreviewStore } from "../stores/previewStore";
+import { ringingTodo, useTodoStore } from "../stores/todoStore";
 
 /** Long enough to come back after overshooting the dock. */
 const HIDE_DELAY = 600;
@@ -16,7 +17,9 @@ export function useAutoHide(): boolean {
   const launcherOpen = useLauncherStore((state) => state.open || state.dockFocused);
   const previewOpen = usePreviewStore((state) => state.preview !== null);
   const attention = useDockStore((state) => state.apps.some((app) => app.attention));
+  const reminding = useTodoStore((state) => ringingTodo(state) !== undefined);
   const expanded = useIslandStore((state) => state.expanded);
+  const noticed = useIslandStore((state) => state.glances.includes("notifications"));
   const tucked = useDockStore((state) => state.tucked);
   const [near, setNear] = useState(false);
 
@@ -25,7 +28,16 @@ export function useAutoHide(): boolean {
     return () => void stop.then((unlisten) => unlisten());
   }, []);
 
-  const wanted = !enabled || near || menuOpen || launcherOpen || previewOpen || expanded || attention;
+  const wanted =
+    !enabled ||
+    near ||
+    menuOpen ||
+    launcherOpen ||
+    previewOpen ||
+    expanded ||
+    attention ||
+    noticed ||
+    reminding;
   useEffect(() => {
     const set = (tucked: boolean) => useDockStore.setState({ tucked });
     if (wanted) return set(false);

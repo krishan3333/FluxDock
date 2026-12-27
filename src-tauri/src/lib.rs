@@ -1,23 +1,27 @@
 //! FluxDock: a floating dock that temporarily hides the Windows taskbar.
 
 mod applications;
+mod clipboard;
 mod commands;
 mod dock;
 mod events;
 mod island;
+mod notifications;
 mod platform;
 mod settings;
 mod system;
 mod taskbar;
+mod todos;
 mod tray;
 mod utils;
+mod weather;
 
 use std::{sync::atomic::Ordering, thread, time::Duration};
 
 use tauri::{AppHandle, Manager, RunEvent};
 
 use dock::{refresh_surroundings, window, DockState};
-use platform::watcher::{self, ShellEvent, Watcher};
+use platform::watcher::{self, Hotkey, ShellEvent, Watcher};
 
 pub fn run() {
     if taskbar::run_guard() || platform::icon_worker::run() {
@@ -73,6 +77,9 @@ pub fn run() {
             commands::radios,
             commands::switch_radio,
             commands::battery_details,
+            commands::weather_state,
+            commands::refresh_weather,
+            commands::find_places,
             commands::island_state,
             commands::media_artwork,
             commands::control_media,
@@ -80,6 +87,28 @@ pub fn run() {
             commands::set_muted,
             commands::set_metering,
             commands::control_timer,
+            commands::keep_awake,
+            commands::todos,
+            commands::change_todos,
+            commands::power,
+            commands::open_place,
+            commands::copy_text,
+            commands::clips,
+            commands::clip_picture,
+            commands::use_clip,
+            commands::pin_clip,
+            commands::remove_clip,
+            commands::clear_clips,
+            commands::notifications,
+            commands::open_notification,
+            commands::clear_notifications,
+            commands::notification_access,
+            commands::mixer,
+            commands::set_app_volume,
+            commands::set_app_muted,
+            commands::set_output,
+            commands::brightness,
+            commands::set_brightness,
             commands::restart_app,
             commands::quit_app,
         ])
@@ -115,7 +144,11 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
 
     // Before the watcher, which reports the battery to it.
     island::start(app)?;
+    weather::start(app); // Before the network, which reports to it.
     system::start(app);
+    app.manage(notifications::Notifications::default());
+    clipboard::start(app, app.state::<DockState>().preferences().clipboard)?;
+    todos::start(app)?;
 
     // Watching starts before the window exists so its first snapshot is ready
     // by the time the UI asks for it.
@@ -125,23 +158,33 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     })?);
     window::create(app)?;
     app.state::<Watcher>().check_foreground();
-    register_shortcut(app);
+    register_shortcuts(app);
     warm_up_library(app);
     platform::notify_area::set_active(app.state::<DockState>().preferences().tray);
     tray::create(app)
 }
 
 /// A shortcut that is taken must not stop the dock; the launcher has a button.
-fn register_shortcut(app: &AppHandle) {
-    let text = app.state::<DockState>().preferences().launcher_shortcut;
-    let registered = text
-        .parse()
-        .and_then(|shortcut| app.state::<Watcher>().with_shortcut(shortcut, || Ok(())));
-    if let Err(error) = registered {
-        log::warn!("The launcher shortcut {text} is not available: {error}");
-        app.state::<DockState>()
-            .shortcut_ready
-            .store(false, Ordering::Relaxed);
+fn register_shortcuts(app: &AppHandle) {
+    let state = app.state::<DockState>();
+    let preferences = state.preferences();
+    let register = |hotkey, text: &str| {
+        let registered = text.parse().and_then(|shortcut| {
+            app.state::<Watcher>()
+                .with_shortcut(hotkey, shortcut, || Ok(()))
+        });
+        if let Err(error) = &registered {
+            log::warn!("The shortcut {text} is not available: {error}");
+        }
+        registered.is_ok()
+    };
+    let ready = register(Hotkey::Launcher, &preferences.launcher_shortcut);
+    state.shortcut_ready.store(ready, Ordering::Relaxed);
+    if let Some(text) = preferences.active_clipboard_shortcut() {
+        let ready = register(Hotkey::Clipboard, text);
+        state
+            .clipboard_shortcut_ready
+            .store(ready, Ordering::Relaxed);
     }
 }
 
@@ -182,19 +225,26 @@ fn on_shell_event(app: &AppHandle, event: ShellEvent) {
         }
         ShellEvent::Resumed => {
             island::with(app, |island| island.timer.recheck());
+            todos::recheck(app);
             events::clock(app);
             refresh_surroundings(app); // A slideshow may have moved on.
         }
-        ShellEvent::ClockChanged => events::clock(app),
+        ShellEvent::ClockChanged => {
+            todos::recheck(app);
+            events::clock(app);
+        }
         ShellEvent::Metrics(metrics) => events::metrics(app, metrics),
         ShellEvent::Activated => {
             if app.state::<DockState>().focused.load(Ordering::Relaxed) {
                 events::close_launcher(app);
             }
         }
-        ShellEvent::Shortcut => {
+        ShellEvent::Shortcut(hotkey) => {
             if app.state::<DockState>().is_visible() {
-                events::toggle_launcher(app);
+                match hotkey {
+                    Hotkey::Launcher => events::toggle_launcher(app),
+                    Hotkey::Clipboard => events::toggle_clipboard(app),
+                }
             }
         }
     }

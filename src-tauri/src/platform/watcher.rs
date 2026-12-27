@@ -98,18 +98,50 @@ const SET_MONITORING: u32 = WM_APP + 2;
 const RESERVE_SHORTCUT: u32 = WM_APP + 3;
 const CHECK_FOREGROUND: u32 = WM_APP + 4;
 const FINISH_SHORTCUT: u32 = WM_APP + 5;
+const RELEASE_SHORTCUT: u32 = WM_APP + 6;
+
+/// What a global shortcut opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hotkey {
+    Launcher,
+    Clipboard,
+}
+
+impl Hotkey {
+    const ALL: [Self; 2] = [Self::Launcher, Self::Clipboard];
+
+    /// Each has two registrations, so that one can replace the other.
+    fn ids(self) -> [i32; 2] {
+        match self {
+            Self::Launcher => [1, 2],
+            Self::Clipboard => [3, 4],
+        }
+    }
+}
 
 type Binding = (i32, Shortcut);
 
 /// Keep the original Windows registration throughout the disk write. Otherwise
 /// another process could take it before a failed write can be rolled back.
-#[derive(Default)]
 struct Shortcuts {
+    ids: [i32; 2],
     active: Cell<Option<Binding>>,
     pending: Cell<Option<Binding>>,
 }
 
 impl Shortcuts {
+    fn new(hotkey: Hotkey) -> Self {
+        Self {
+            ids: hotkey.ids(),
+            active: Cell::default(),
+            pending: Cell::default(),
+        }
+    }
+
+    fn is_active(&self, id: i32) -> bool {
+        self.active.get().is_some_and(|(active, _)| active == id)
+    }
+
     fn reserve(&self, shortcut: Shortcut, register: impl FnOnce(i32) -> bool) -> bool {
         if self.pending.get().is_some() {
             return false;
@@ -117,11 +149,8 @@ impl Shortcuts {
         if self.active.get().is_some_and(|(_, key)| key == shortcut) {
             return true;
         }
-        let id = if matches!(self.active.get(), Some((1, _))) {
-            2
-        } else {
-            1
-        };
+        let [first, second] = self.ids;
+        let id = if self.is_active(first) { second } else { first };
         if !register(id) {
             return false;
         }
@@ -161,8 +190,8 @@ pub enum ShellEvent {
     Metrics(Metrics),
     /// The user changed the clock or the time zone.
     ClockChanged,
-    /// The launcher's global shortcut was pressed.
-    Shortcut,
+    /// A global shortcut was pressed.
+    Shortcut(Hotkey),
 }
 
 type Handler = Box<dyn Fn(ShellEvent)>;
@@ -182,7 +211,7 @@ struct Context {
     settle_pending: Cell<bool>,
     fullscreen: Cell<bool>,
     fullscreen_pending: Cell<bool>,
-    shortcuts: Shortcuts,
+    shortcuts: [Shortcuts; 2],
     /// Present while the load widgets are on screen.
     sampler: RefCell<Option<Sampler>>,
     /// Follows the active application's windows as they move and resize.
@@ -228,6 +257,7 @@ impl Watcher {
     /// Replaces the global shortcut. The previous one is kept if this fails.
     pub fn with_shortcut(
         self,
+        hotkey: Hotkey,
         shortcut: Shortcut,
         save: impl FnOnce() -> Result<()>,
     ) -> Result<()> {
@@ -237,7 +267,9 @@ impl Watcher {
             SendMessageW(
                 hwnd(self.window),
                 RESERVE_SHORTCUT,
-                Some(WPARAM(shortcut.modifiers as usize)),
+                Some(WPARAM(
+                    shortcut.modifiers as usize | (hotkey as usize) << 16,
+                )),
                 Some(LPARAM(shortcut.key as isize)),
             )
         };
@@ -250,10 +282,15 @@ impl Watcher {
                 hwnd(self.window),
                 FINISH_SHORTCUT,
                 Some(WPARAM(usize::from(result.is_ok()))),
-                None,
+                Some(LPARAM(hotkey as isize)),
             );
         }
         result
+    }
+
+    /// Gives a global shortcut back to other programs.
+    pub fn release_shortcut(self, hotkey: Hotkey) {
+        self.post(RELEASE_SHORTCUT, hotkey as usize);
     }
 
     fn post(self, message: u32, value: usize) {
@@ -334,7 +371,7 @@ fn start(regions: Arc<HitRegions>, handler: Handler) -> windows::core::Result<HW
                 settle_pending: Cell::new(false),
                 fullscreen: Cell::new(false),
                 fullscreen_pending: Cell::new(false),
-                shortcuts: Shortcuts::default(),
+                shortcuts: Hotkey::ALL.map(Shortcuts::new),
                 sampler: RefCell::default(),
                 location_hook: Cell::default(),
                 followed: Cell::new(0),
@@ -465,10 +502,10 @@ impl Context {
         match message {
             RESERVE_SHORTCUT => {
                 let shortcut = Shortcut {
-                    modifiers: wparam.0 as u32,
+                    modifiers: wparam.0 as u32 & 0xffff,
                     key: lparam.0 as u32,
                 };
-                let reserved = self.shortcuts.reserve(shortcut, |id| {
+                let reserved = self.shortcuts[wparam.0 >> 16].reserve(shortcut, |id| {
                     let modifiers = HOT_KEY_MODIFIERS(shortcut.modifiers) | MOD_NOREPEAT;
                     unsafe { RegisterHotKey(Some(self.window), id, modifiers, shortcut.key) }
                         .inspect_err(|error| log::warn!("Could not register the shortcut: {error}"))
@@ -477,21 +514,23 @@ impl Context {
                 return Some(reserved.into());
             }
             FINISH_SHORTCUT => {
-                if let Some(id) = self.shortcuts.finish(wparam.0 != 0) {
-                    if let Err(error) = unsafe { UnregisterHotKey(Some(self.window), id) } {
-                        log::error!("Could not release shortcut {id}: {error}");
-                    }
+                if let Some(id) = self.shortcuts[lparam.0 as usize].finish(wparam.0 != 0) {
+                    self.unregister(id);
                 }
                 return Some(1);
             }
-            WM_HOTKEY
-                if self
-                    .shortcuts
-                    .active
-                    .get()
-                    .is_some_and(|(id, _)| id == wparam.0 as i32) =>
-            {
-                (self.handler)(ShellEvent::Shortcut)
+            RELEASE_SHORTCUT => {
+                if let Some((id, _)) = self.shortcuts[wparam.0].active.take() {
+                    self.unregister(id);
+                }
+            }
+            WM_HOTKEY => {
+                let pressed = Hotkey::ALL
+                    .into_iter()
+                    .find(|&hotkey| self.shortcuts[hotkey as usize].is_active(wparam.0 as i32));
+                if let Some(hotkey) = pressed {
+                    (self.handler)(ShellEvent::Shortcut(hotkey));
+                }
             }
             WM_TIMECHANGE => (self.handler)(ShellEvent::ClockChanged),
             SET_MONITORING => self.set_monitoring(wparam.0 != 0),
@@ -555,6 +594,12 @@ impl Context {
             _ => {}
         }
         None
+    }
+
+    fn unregister(&self, id: i32) {
+        if let Err(error) = unsafe { UnregisterHotKey(Some(self.window), id) } {
+            log::error!("Could not release shortcut {id}: {error}");
+        }
     }
 
     /// `FlashWindowEx` in another program ends up here. A flash is announced
@@ -800,8 +845,10 @@ mod shortcut_tests {
         };
         let old: Shortcut = "Ctrl+Alt+Shift+F23".parse().unwrap();
         let new: Shortcut = "Ctrl+Alt+Shift+F24".parse().unwrap();
-        watcher.with_shortcut(old, || Ok(())).unwrap();
-        let result = watcher.with_shortcut(new, || {
+        watcher
+            .with_shortcut(Hotkey::Launcher, old, || Ok(()))
+            .unwrap();
+        let result = watcher.with_shortcut(Hotkey::Launcher, new, || {
             Err(std::io::Error::other("simulated save failure").into())
         });
         assert!(matches!(result, Err(Error::Io(_))));
@@ -817,8 +864,21 @@ mod shortcut_tests {
     }
 
     #[test]
+    fn each_shortcut_has_its_own_registrations() {
+        let [launcher, clipboard] = Hotkey::ALL.map(Shortcuts::new);
+        let key = "Ctrl+K".parse().unwrap();
+        assert!(launcher.reserve(key, |id| id == 1));
+        assert!(clipboard.reserve(key, |id| id == 3));
+        launcher.finish(true);
+        clipboard.finish(true);
+        assert!(launcher.is_active(1) && !launcher.is_active(3));
+        assert!(clipboard.is_active(3) && !clipboard.is_active(1));
+        assert!(clipboard.reserve("Alt+K".parse().unwrap(), |id| id == 4));
+    }
+
+    #[test]
     fn failed_save_releases_only_the_candidate() {
-        let keys = Shortcuts::default();
+        let keys = Shortcuts::new(Hotkey::Launcher);
         let first = "Ctrl+K".parse().unwrap();
         let next = "Alt+Space".parse().unwrap();
         assert!(keys.reserve(first, |id| id == 1));
@@ -835,7 +895,7 @@ mod shortcut_tests {
 
     #[test]
     fn failed_save_without_a_previous_binding_leaves_none() {
-        let keys = Shortcuts::default();
+        let keys = Shortcuts::new(Hotkey::Launcher);
         assert!(keys.reserve("Ctrl+K".parse().unwrap(), |_| true));
         assert_eq!(keys.finish(false), Some(1));
         assert_eq!(keys.active.get(), None);

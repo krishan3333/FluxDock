@@ -1,0 +1,98 @@
+import { Search } from "lucide-react";
+import { motion, useIsPresent } from "motion/react";
+import { type InputHTMLAttributes, type KeyboardEvent, type ReactNode, useLayoutEffect, useRef } from "react";
+import { useMotionTokens } from "../../hooks/useShape";
+import { refreshRegions, trackRegion } from "../../services/regions";
+import { useDockStore } from "../../stores/dockStore";
+
+const WIDTH = 640;
+const HEIGHT = 528;
+const RADIUS = 20;
+
+/** Above the dock, wherever that is. */
+const PLACES = {
+  left: { left: 12 },
+  center: { left: `calc(50% - ${WIDTH / 2}px)` },
+  right: { right: 12 },
+};
+
+interface PanelProps {
+  label: string;
+  onKeyDown: (event: KeyboardEvent) => void;
+  children: ReactNode;
+}
+
+/** The large window above the dock that takes the keyboard. */
+export function Panel({ label, onKeyDown, children }: PanelProps) {
+  const element = useRef<HTMLElement>(null);
+  const isPresent = useIsPresent();
+  const { fade } = useMotionTokens();
+  // Above its button when that is at the edge of the screen.
+  const alignment = useDockStore(({ preferences: { places, alignment } }) =>
+    places.left.includes("launcher") ? "left" : places.right.includes("launcher") ? "right" : alignment,
+  );
+
+  // Stops accepting the mouse as soon as it begins to close.
+  useLayoutEffect(() => {
+    if (!isPresent || !element.current) return;
+    return trackRegion(element.current, { radius: RADIUS, blur: false });
+  }, [isPresent]);
+
+  return (
+    <motion.section
+      ref={element}
+      role="dialog"
+      aria-label={label}
+      data-launcher
+      className="menu fixed z-20 flex flex-col overflow-hidden"
+      style={{
+        ...PLACES[alignment],
+        width: WIDTH,
+        height: HEIGHT,
+        maxHeight: "calc(100% - var(--dock-top) - 24px)",
+        bottom: "calc(var(--dock-top) + 12px)",
+        borderRadius: RADIUS,
+        originY: 1,
+      }}
+      initial={{ opacity: 0, scale: 0.96, y: 18 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.98, y: 10, transition: fade }}
+      onAnimationComplete={refreshRegions}
+      onKeyDown={onKeyDown}
+    >
+      {children}
+    </motion.section>
+  );
+}
+
+interface SearchBoxProps extends InputHTMLAttributes<HTMLInputElement> {
+  label: string;
+  list: string;
+  /** The id of the selected entry. */
+  active: string | undefined;
+  /** Beside the text. */
+  children?: ReactNode;
+}
+
+export function SearchBox({ label, list, active, children, ...input }: SearchBoxProps) {
+  return (
+    <div className="border-line flex h-14 shrink-0 items-center gap-3 border-b pr-3 pl-5">
+      <Search size={18} strokeWidth={1.75} className="text-ink-muted shrink-0" />
+      <input
+        autoFocus
+        type="text"
+        role="combobox"
+        aria-label={label}
+        aria-expanded
+        aria-controls={list}
+        aria-activedescendant={active}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={label}
+        className="placeholder:text-ink-muted h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none"
+        {...input}
+      />
+      {children}
+    </div>
+  );
+}

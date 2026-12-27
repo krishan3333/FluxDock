@@ -1,7 +1,7 @@
 //! What the system widgets show: load, network, battery and clock format.
 
 use std::{
-    sync::{Mutex, PoisonError},
+    sync::{Mutex, MutexGuard, PoisonError},
     thread,
 };
 
@@ -13,11 +13,13 @@ use crate::{
     events,
     island::Battery,
     platform::{
+        mixer::Mixer,
         network, notify_area, power,
         tray_apps::{Entry, Finder},
         user,
     },
     utils::{Error, Result},
+    weather,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,10 +31,12 @@ pub enum Widget {
     Volume,
     Battery,
     Clock,
+    Weather,
 }
 
 impl Widget {
-    /// Volume is left out because the island already shows it.
+    /// Volume is left out because the island already shows it, and the weather
+    /// because it uses the internet.
     pub const DEFAULT: [Self; 5] = [
         Self::Cpu,
         Self::Memory,
@@ -147,11 +151,38 @@ pub enum TrayClick {
     Right,
 }
 
-/// How the user likes dates and times written.
+/// Somewhere sound can go.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Output {
+    pub id: String,
+    pub name: String,
+    pub current: bool,
+}
+
+/// A program that makes sound, or did a moment ago.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MixerApp {
+    pub id: String,
+    pub name: String,
+    /// Percent of the volume of the computer.
+    pub level: u8,
+    pub muted: bool,
+    pub active: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MixerView {
+    pub outputs: Vec<Output>,
+    pub apps: Vec<MixerApp>,
+}
+
+/// How the user likes dates, times and temperatures written.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Region {
     pub locale: String,
     pub hour24: bool,
+    /// Its system of measurement is the one of the United States.
+    pub fahrenheit: bool,
 }
 
 #[derive(Serialize)]
@@ -166,6 +197,7 @@ pub struct SystemView {
 pub struct System {
     network: Mutex<Option<Network>>,
     tray: Mutex<Tray>,
+    mixer: Mutex<Mixer>,
 }
 
 #[derive(Default)]
@@ -198,11 +230,20 @@ pub fn refresh_network(app: &AppHandle) {
     let network = network::current();
     if *known != network {
         events::network(app, network.clone());
+        let online = |network: &Option<Network>| network.as_ref().is_some_and(|it| it.internet);
+        let reconnected = online(&network) && !online(&known);
         *known = network;
+        if reconnected {
+            weather::reconnected(app);
+        }
     }
 }
 
 impl System {
+    pub fn mixer(&self) -> MutexGuard<'_, Mixer> {
+        self.mixer.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn tray_apps(&self) -> Result<Vec<TrayApp>> {
         let mut tray = self.tray.lock().unwrap_or_else(PoisonError::into_inner);
         let found = tray.finder.find(notify_area::live_icons())?;

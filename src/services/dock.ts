@@ -2,23 +2,30 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   Battery,
+  Clip,
   ClockFormat,
   Display,
   DockPreferences,
   DockSnapshot,
   DockState,
   FocusTimer,
+  InUse,
   LauncherApp,
   Media,
   Metrics,
   Network,
+  Notices,
+  Place,
+  PowerAction,
   PreferenceSnapshot,
   Preview,
   Region,
   Size,
   Surroundings,
   SystemPage,
+  Todos,
   Volume,
+  WeatherView,
 } from "../types/ipc";
 
 /** Typed wrappers around the dock's own commands. */
@@ -53,6 +60,10 @@ export const dock = {
   /** Minimises everything, or brings it all back. */
   showDesktop: () => invoke<void>("show_desktop"),
   openPage: (page: SystemPage) => invoke<void>("open_page", { page }),
+  power: (action: PowerAction) => invoke<void>("power", { action }),
+  /** Searches somewhere, or opens a site. */
+  openPlace: (place: Place, text: string) => invoke<void>("open_place", { place, text }),
+  copyText: (text: string) => invoke<void>("copy_text", { text }),
   restart: () => invoke<void>("restart_app"),
   quit: () => invoke<void>("quit_app"),
 };
@@ -81,16 +92,24 @@ interface DockEvents {
   /** Another application took the keyboard. */
   "launcher:close": null;
   "launcher:apps": LauncherApp[];
+  /** The clipboard history's global shortcut was pressed. */
+  "clipboard:toggle": null;
+  "clipboard:clips": Clip[];
+  "todos:changed": Todos;
   /** Every two seconds while a load widget is on screen. */
   "system:metrics": Metrics;
   "system:network": Network | null;
   "system:battery": Battery;
   /** The clock jumped, or its format may have changed. */
   "system:clock": ClockFormat;
+  "weather:view": WeatherView;
   "island:volume": Volume | null;
   "island:microphone": boolean | null;
   "island:media": Media | null;
   "island:timer": FocusTimer;
+  "island:in-use": InUse;
+  "island:awake": boolean;
+  "island:notifications": Notices;
   /** Sent only when the charger or a warning level changes. */
   "island:battery": Battery;
   /** Output loudness from 0 to 1, while a visualiser asks for it. */

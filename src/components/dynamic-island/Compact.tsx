@@ -1,12 +1,14 @@
-import { BellRing, Mic, MicOff, Pause, Play } from "lucide-react";
+import { BellOff, BellRing, Camera, Coffee, Mic, MicOff, Pause, Play } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCountdown } from "../../hooks/useCountdown";
 import { useIslandStore } from "../../stores/islandStore";
-import { type IslandMode, timerIsActive } from "../../utils/island";
+import { describeNotice, describeUse, type IslandMode, timerIsActive } from "../../utils/island";
 import { IconButton } from "../common/IconButton";
 import { Slider } from "../common/Slider";
 import { Artwork } from "./Artwork";
 import { batteryIcon, volumeIcon } from "./icons";
+import { NoticeImage, NoticeText } from "./Notices";
+import { Reminder, useReminderLabel } from "./Reminder";
 import { TimerRing } from "./TimerRing";
 import { Visualizer } from "./Visualizer";
 
@@ -15,8 +17,11 @@ export type CompactMode = Exclude<IslandMode, "expanded">;
 const VIEWS: Record<CompactMode, () => ReactNode> = {
   idle: IdleView,
   volume: VolumeView,
+  inUse: InUseView,
   microphone: MicrophoneView,
   battery: BatteryView,
+  notifications: NoticeView,
+  reminder: ReminderView,
   finished: FinishedView,
   media: MediaView,
   timer: TimerView,
@@ -52,12 +57,14 @@ function Pill({ label, onClick, children }: { label: string; onClick?: () => voi
 function IdleView() {
   const volume = useIslandStore((state) => state.volume);
   const microphoneMuted = useIslandStore((state) => state.microphoneMuted);
+  const awake = useIslandStore((state) => state.awake);
   const Icon = volumeIcon(volume ?? { level: 0, muted: false });
   return (
-    <Pill label={volume ? `Controls, volume ${volume.level} percent` : "Controls"}>
+    <Pill label={`${volume ? `Controls, volume ${volume.level} percent` : "Controls"}${awake ? ", keeping the computer awake" : ""}`}>
       <Icon size={17} strokeWidth={1.75} className="text-ink-muted shrink-0" />
       {volume && <span className="w-6 tabular-nums">{volume.level}</span>}
       {microphoneMuted && <MicOff size={15} strokeWidth={1.75} className="text-ink-muted shrink-0" />}
+      {awake && <Coffee size={15} strokeWidth={1.75} className="text-accent shrink-0" />}
     </Pill>
   );
 }
@@ -93,6 +100,19 @@ function MicrophoneView() {
   );
 }
 
+function InUseView() {
+  const inUse = useIslandStore((state) => state.inUse);
+  const text = describeUse(inUse);
+  if (!text) return null;
+  const Icon = inUse.camera.length ? Camera : Mic;
+  return (
+    <Pill label={text}>
+      <Icon size={17} strokeWidth={1.75} className="text-running shrink-0" />
+      <span className="truncate">{text}</span>
+    </Pill>
+  );
+}
+
 function BatteryView() {
   const battery = useIslandStore((state) => state.battery);
   if (!battery) return null;
@@ -104,6 +124,36 @@ function BatteryView() {
       <Icon size={20} strokeWidth={1.75} className={low ? "text-warning" : "text-accent"} />
       <span>{text}</span>
       <span className="text-ink-muted tabular-nums">{battery.percent}%</span>
+    </Pill>
+  );
+}
+
+function NoticeView() {
+  const notice = useIslandStore((state) => state.notices[0]);
+  const unopened = useIslandStore((state) => state.unopened);
+  const openNotice = useIslandStore((state) => state.openNotice);
+  if (unopened !== null) {
+    const text = `Could not open ${unopened}`;
+    return (
+      <Pill label={text}>
+        <BellOff size={17} strokeWidth={1.75} className="text-warning shrink-0" />
+        <span className="truncate">{text}</span>
+      </Pill>
+    );
+  }
+  if (!notice) return null;
+  return (
+    <Pill label={describeNotice(notice)} onClick={() => openNotice(notice)}>
+      <NoticeImage notice={notice} size={28} />
+      <NoticeText notice={notice} />
+    </Pill>
+  );
+}
+
+function ReminderView() {
+  return (
+    <Pill label={useReminderLabel()}>
+      <Reminder lines={1} />
     </Pill>
   );
 }

@@ -29,6 +29,7 @@ export const DEFAULT_PLACES: Places = {
     "volume",
     "battery",
     "clock",
+    "weather",
     "island",
     "launcher",
     "apps",

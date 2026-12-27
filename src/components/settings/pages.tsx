@@ -19,8 +19,10 @@ import { AppImage } from "../common/AppImage";
 import { ShortcutButton } from "../launcher/ShortcutButton";
 import { AppPicker } from "./AppPicker";
 import { Button, Card, RangeRow, Row, Segmented, Switch, SwitchRow } from "./controls";
+import { NotificationRows } from "./NotificationRows";
 import { ReorderList } from "./ReorderList";
 import { DockStyle } from "./DockStyle";
+import { WeatherSettings } from "./WeatherSettings";
 
 export function General() {
   const [preferences, change] = usePreferences();
@@ -86,6 +88,32 @@ export function General() {
           checked={preferences.launcherButton}
           onChange={(launcherButton) => change({ launcherButton })}
         />
+        <Row title="Web search" hint="Opens in your browser, and only when you choose it">
+          <Segmented
+            label="Web search"
+            value={preferences.webSearch}
+            options={[
+              { value: "off", name: "Off" },
+              { value: "google", name: "Google" },
+              { value: "bing", name: "Bing" },
+              { value: "duckDuckGo", name: "DuckDuckGo" },
+            ]}
+            onChange={(webSearch) => change({ webSearch })}
+          />
+        </Row>
+      </Card>
+      <Card title="Clipboard history">
+        <SwitchRow
+          title="Remember what you copy"
+          hint="Kept in memory only. Texts you pin are stored encrypted. Turning this off forgets the rest"
+          checked={preferences.clipboard}
+          onChange={(clipboard) => change({ clipboard })}
+        />
+        {preferences.clipboard && (
+          <Row title="Keyboard shortcut" hint="Click it, then press the new keys">
+            <ShortcutButton name="clipboardShortcut" />
+          </Row>
+        )}
       </Card>
     </>
   );
@@ -355,6 +383,7 @@ export function Animations() {
 const ISLAND_PARTS: { part: keyof IslandPreferences; title: string; hint?: string }[] = [
   { part: "media", title: "Music and videos" },
   { part: "volume", title: "Volume changes" },
+  { part: "inUse", title: "Programs using the microphone or camera" },
   { part: "microphone", title: "Microphone muted or on" },
   { part: "battery", title: "Charger and low battery" },
 ];
@@ -407,6 +436,7 @@ export function Widgets() {
           </div>
         ))}
       </Card>
+      <WeatherSettings />
       <Card title="Dynamic Island">
         <SwitchRow
           title="Show the Dynamic Island"
@@ -422,6 +452,11 @@ export function Widgets() {
             onChange={(shown) => change({ island: { ...island, [part]: shown } })}
           />
         ))}
+        <NotificationRows
+          checked={island.notifications}
+          disabled={!island.enabled}
+          onChange={(notifications) => change({ island: { ...island, notifications } })}
+        />
       </Card>
     </>
   );

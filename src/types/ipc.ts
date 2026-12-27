@@ -33,6 +33,10 @@ export interface IslandPreferences {
   volume: boolean;
   microphone: boolean;
   battery: boolean;
+  /** A program starts to use the microphone or the camera. */
+  inUse: boolean;
+  /** Reads what other programs tell the user. Off until the user asks for it. */
+  notifications: boolean;
 }
 
 /** Ranges and defaults live in `src-tauri/src/settings/dock.rs`. */
@@ -46,6 +50,11 @@ export interface DockPreferences {
   display: string | null;
   /** Opens the launcher from anywhere, written like `Ctrl+Alt+Space`. */
   launcherShortcut: string;
+  webSearch: "off" | WebPlace;
+  /** Remembers what was copied. Off until the user asks for it. */
+  clipboard: boolean;
+  /** Opens the clipboard history while that is on. */
+  clipboardShortcut: string;
   /** The last duration chosen for the focus timer. */
   timerMinutes: number;
 
@@ -86,6 +95,10 @@ export interface DockPreferences {
   tray: boolean;
   /** `widgets` always has the same order as this. */
   places: Places;
+  /** Where to show the weather for. Nothing is asked for while this is `null`. */
+  weatherPlace: WeatherPlace | null;
+  /** `region` is whatever is usual in the region Windows is set to. */
+  temperatureUnit: "region" | "celsius" | "fahrenheit";
 
   launcherButton: boolean;
   /** Applications that are open but not pinned. */
@@ -95,6 +108,72 @@ export interface DockPreferences {
 
   performanceMode: boolean;
 }
+
+export type WebPlace = "google" | "bing" | "duckDuckGo";
+/** `site` means that the text is an address already. */
+export type Place = WebPlace | "files" | "site";
+
+export type PowerAction = "lock" | "sleep" | "restart" | "shutDown";
+
+/** Something that was copied. */
+export interface Clip {
+  id: number;
+  kind: "text" | "image" | "files";
+  /** The beginning of a text, or one path in each line. */
+  text: string;
+  /** Characters, files or bytes. */
+  size: number;
+  /** Of a picture, in pixels. */
+  width: number;
+  height: number;
+  /** The program it came from. */
+  source: string | null;
+  /** Milliseconds since 1970; zero for pins from an earlier session. */
+  at: number;
+  pinned: boolean;
+}
+
+/** What a clock on the wall shows. Months start at 1. */
+export interface LocalTime {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+}
+
+type LocalDay = Pick<LocalTime, "year" | "month" | "day">;
+
+/** `day` is only shown on the calendar; the others are reminders. */
+export type Due =
+  /** Milliseconds since 1970. */
+  { kind: "moment"; at: number } | ({ kind: "day" } & LocalDay) | ({ kind: "time" } & LocalTime);
+
+/** `after` counts from the moment it is added. */
+export type When = { kind: "after"; seconds: number } | Exclude<Due, { kind: "moment" }>;
+
+export interface Todo {
+  id: number;
+  text: string;
+  due: Due | null;
+  done: boolean;
+  /** Its time came and the user has not answered yet. */
+  ringing: boolean;
+}
+
+export interface Todos {
+  items: Todo[];
+  /** Something the user should know about the list. */
+  problem: string | null;
+}
+
+export type TodoAction =
+  | { kind: "add"; text: string; when: When | null }
+  | { kind: "setDone"; id: number; done: boolean }
+  /** For ten minutes. */
+  | { kind: "snooze"; id: number }
+  | { kind: "remove"; id: number }
+  | { kind: "clearDone" };
 
 /** What the desktop around the dock looks like. */
 export interface Surroundings {
@@ -110,7 +189,7 @@ export interface SettingsState {
   version: string;
 }
 
-export type Widget = "cpu" | "memory" | "network" | "volume" | "battery" | "clock";
+export type Widget = "cpu" | "memory" | "network" | "volume" | "battery" | "clock" | "weather";
 
 /** A part of the dock that can be moved. */
 export type Piece = Widget | "island" | "launcher" | "apps" | "tray" | "controls";
@@ -206,7 +285,39 @@ export interface IslandState {
   microphoneMuted: boolean | null;
   media: Media | null;
   timer: FocusTimer;
+  inUse: InUse;
+  /** The computer is kept from sleeping. */
+  awake: boolean;
 }
+
+/** The names of the programs that use each. */
+export interface InUse {
+  microphone: string[];
+  camera: string[];
+}
+
+/** A Windows notification that arrived lately. */
+export interface Notice {
+  id: string;
+  /** The application to open and whose icon to show, if it is known. */
+  app: string | null;
+  /** Who sent it. */
+  name: string;
+  title: string;
+  text: string;
+}
+
+export interface Notices {
+  /** Latest first. */
+  notices: Notice[];
+  /** The first one is worth showing by itself. */
+  news: boolean;
+  /** Grows with every change, because events can overtake each other. */
+  revision: number;
+}
+
+/** `off` means that the user turned off all notifications in Windows. */
+export type NotificationAccess = "allowed" | "undecided" | "denied" | "off";
 
 /** Where a live preview goes, in physical pixels relative to the dock window. */
 export interface Preview {
@@ -234,6 +345,7 @@ export interface LauncherState {
   userName: string;
   /** False while another program holds the global shortcut. */
   shortcutReady: boolean;
+  clipboardShortcutReady: boolean;
 }
 
 export interface Metrics {
@@ -254,10 +366,68 @@ export interface Network {
   signal: number | null;
 }
 
-/** How the user likes dates and times written. */
+/** How the user likes dates, times and temperatures written. */
 export interface ClockFormat {
   locale: string;
   hour24: boolean;
+  /** Its system of measurement is the one of the United States. */
+  fahrenheit: boolean;
+}
+
+/** Somewhere to show the weather for. */
+export interface WeatherPlace {
+  name: string;
+  /** What tells it from others of that name, such as `England, United Kingdom`. */
+  area: string;
+  latitude: number;
+  longitude: number;
+}
+
+/** In Celsius, kilometres per hour, percent and seconds since 1970. */
+export interface Forecast {
+  /** Seconds to add to a time to get the clock at the place. */
+  utcOffset: number;
+  /** Such as `Europe/London`. Unlike the offset, it knows when the clocks change. */
+  timeZone: string | null;
+  temperature: number;
+  feelsLike: number | null;
+  humidity: number | null;
+  wind: number | null;
+  /** A weather code of the World Meteorological Organization. */
+  code: number;
+  /** The sun is up. */
+  day: boolean;
+  hours: ForecastHour[];
+  days: ForecastDay[];
+}
+
+export interface ForecastHour {
+  at: number;
+  temperature: number;
+  code: number;
+  day: boolean;
+  /** The chance of rain or snow. */
+  rain: number | null;
+}
+
+export interface ForecastDay {
+  /** When it begins at the place. */
+  at: number;
+  high: number;
+  low: number;
+  code: number;
+  rain: number | null;
+}
+
+/** Times are in milliseconds since 1970. */
+export interface WeatherView {
+  /** The last one that arrived, however old it is. */
+  forecast: Forecast | null;
+  updatedAt: number;
+  /** Why there is nothing newer, in words for the user. */
+  problem: string | null;
+  /** When it is worth asking again. */
+  nextAt: number;
 }
 
 export interface SystemState {
@@ -269,18 +439,61 @@ export interface SystemState {
 }
 
 export type SystemPage =
+  | "about"
   | "account"
+  | "apps"
   | "battery"
   | "bluetooth"
+  | "camera"
+  | "colors"
   | "dateTime"
+  | "defaultApps"
+  | "display"
+  | "keyboard"
+  | "language"
   | "location"
+  | "microphone"
   | "mixer"
+  | "mouse"
   | "network"
+  | "nightLight"
   | "notifications"
+  | "notificationAccess"
+  | "notificationSettings"
+  | "printers"
+  | "privacy"
   | "quickSettings"
   | "sound"
+  | "startupApps"
+  | "storage"
   | "taskManager"
+  | "update"
+  | "vpn"
+  | "wallpaper"
   | "wifi";
+
+/** Somewhere sound can go. */
+export interface Output {
+  id: string;
+  name: string;
+  current: boolean;
+}
+
+/** A program that makes sound, or did a moment ago. */
+export interface MixerApp {
+  /** `system` for the sounds of Windows itself. */
+  id: string;
+  name: string;
+  /** Percent of the volume of the computer. */
+  level: number;
+  muted: boolean;
+  active: boolean;
+}
+
+export interface Mixer {
+  outputs: Output[];
+  apps: MixerApp[];
+}
 
 export interface WifiNetwork {
   name: string;

@@ -30,6 +30,7 @@ windows-numerics = "0.3"
 # Kept in step with the version Tauri itself uses, so only one copy is built.
 version = "0.62"
 features = [
+    "ApplicationModel",
     "Devices_Radios",
     "Foundation_Numerics",
     "Media_Control",
@@ -39,6 +40,9 @@ features = [
     "System",
     "UI_Composition",
     "UI_Composition_Desktop",
+    "UI_Notifications",
+    "UI_Notifications_Management",
+    "Win32_Devices_FunctionDiscovery",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Dwm",
@@ -48,9 +52,11 @@ features = [
     "Win32_Media_Audio_Endpoints",
     "Win32_NetworkManagement_Ndis",
     "Win32_NetworkManagement_WiFi",
+    "Win32_Networking_WinHttp",
     "Win32_Security",
     "Win32_Security_Authentication_Identity",
     "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
     "Win32_Storage_EnhancedStorage",
     "Win32_Storage_FileSystem",
     "Win32_Storage_Packaging_Appx",
@@ -59,14 +65,19 @@ features = [
     "Win32_System_DataExchange",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
     "Win32_System_Power",
     "Win32_System_Registry",
+    "Win32_System_Shutdown",
     "Win32_System_SystemInformation",
     "Win32_System_SystemServices",
     "Win32_System_Threading",
+    "Win32_System_Time",
     "Win32_System_Variant",
     "Win32_System_WinRT",
     "Win32_System_WinRT_Composition",
+    "Win32_System_Wmi",
     "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",
     "Win32_UI_Input",
@@ -76,6 +87,10 @@ features = [
     "Win32_UI_Shell_PropertiesSystem",
     "Win32_UI_WindowsAndMessaging",
 ]
+
+[dev-dependencies.windows]
+version = "0.62"
+features = ["Data_Xml_Dom", "Win32_System_StationsAndDesktops"]
 
 [profile.dev.package."*"]
 opt-level = 1

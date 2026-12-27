@@ -2,10 +2,10 @@ import { create } from "zustand";
 import { on } from "../services/dock";
 import { island } from "../services/island";
 import { useDockStore } from "./dockStore";
-import type { Battery, FocusTimer, Media, MediaAction, TimerAction, Volume } from "../types/ipc";
-import type { Glance } from "../utils/island";
+import type { Battery, FocusTimer, InUse, Media, MediaAction, Notice, Notices, TimerAction, Volume } from "../types/ipc";
+import { type Glance, newlyInUse } from "../utils/island";
 
-const GLANCE_MS: Record<Glance, number> = { volume: 1800, microphone: 2200, battery: 4500 };
+const GLANCE_MS: Record<Glance, number> = { volume: 1800, inUse: 4000, microphone: 2200, battery: 4500, notifications: 6000 };
 /** How long news stays after the pointer leaves it. */
 const RELEASE_MS = 900;
 /** How long a paused song stays before the island comes to rest. */
@@ -17,10 +17,17 @@ interface IslandStore {
   volume: Volume | null;
   microphoneMuted: boolean | null;
   battery: Battery | null;
+  inUse: InUse;
+  /** The computer is kept from sleeping. */
+  awake: boolean;
   media: Media | null;
   /** `performance.now()` when `media` was correct. */
   mediaAt: number;
   artwork: string | null;
+  /** Latest first; empty unless the user wants them. */
+  notices: Notice[];
+  /** The program of a notification that could not be opened. */
+  unopened: string | null;
   timer: FocusTimer;
   timerAt: number;
   glances: Glance[];
@@ -33,6 +40,9 @@ interface IslandStore {
   setMuted: (muted: boolean) => void;
   controlMedia: (action: MediaAction) => void;
   controlTimer: (action: TimerAction) => void;
+  keepAwake: (on: boolean) => void;
+  openNotice: (notice: Notice) => void;
+  clearNotices: () => void;
 }
 
 function report(action: Promise<void>) {
@@ -43,9 +53,13 @@ export const useIslandStore = create<IslandStore>()((set, get) => ({
   volume: null,
   microphoneMuted: null,
   battery: null,
+  inUse: { microphone: [], camera: [] },
+  awake: false,
   media: null,
   mediaAt: 0,
   artwork: null,
+  notices: [],
+  unopened: null,
   timer: { phase: "idle", durationMs: 0, remainingMs: 0 },
   timerAt: 0,
   glances: [],
@@ -55,6 +69,8 @@ export const useIslandStore = create<IslandStore>()((set, get) => ({
 
   setExpanded: (expanded) => {
     if (get().expanded === expanded) return;
+    // A reminder is shown even then, but there is nothing behind it to open.
+    if (expanded && !useDockStore.getState().preferences.island.enabled) return;
     // The controls already show what the news was about.
     if (expanded) dropGlances();
     set({ expanded });
@@ -77,6 +93,18 @@ export const useIslandStore = create<IslandStore>()((set, get) => ({
 
   controlMedia: (action) => report(island.controlMedia(action)),
   controlTimer: (action) => report(island.controlTimer(action)),
+  keepAwake: (on) => report(island.keepAwake(on)),
+
+  openNotice: (notice) => {
+    dropGlance("notifications");
+    get().setExpanded(false);
+    island.openNotice(notice.id).catch((error: unknown) => {
+      console.error("Could not open a notification", error);
+      setState({ unopened: notice.name || "the app" });
+      glance("notifications");
+    });
+  },
+  clearNotices: () => report(island.clearNotices()),
 }));
 
 const { getState, setState } = useIslandStore;
@@ -136,6 +164,12 @@ function expire(kind: Glance, delay: number) {
   );
 }
 
+function dropGlance(kind: Glance) {
+  clearTimeout(timeouts.get(kind));
+  timeouts.delete(kind);
+  setState(({ glances }) => ({ glances: glances.filter((other) => other !== kind) }));
+}
+
 function dropGlances() {
   for (const timeout of timeouts.values()) clearTimeout(timeout);
   timeouts.clear();
@@ -191,12 +225,58 @@ async function loadArtwork(revision: number | null) {
   if (artwork) URL.revokeObjectURL(artwork);
 }
 
+// Notifications
+
+let noticesRevision = 0;
+
+/** `null` until the preferences are known, when nothing is drawn yet either. */
+function wantsNotices(): boolean | null {
+  const { island: shows } = useDockStore.getState().preferences;
+  return shows ? shows.enabled && shows.notifications : null;
+}
+
+/** Private text must be gone at once, whatever is still on its way. */
+function followNoticesPreference() {
+  let wanted = wantsNotices();
+  useDockStore.subscribe(() => {
+    const now = wantsNotices();
+    if (now === wanted) return;
+    wanted = now;
+    if (now) return void loadNotices();
+    setState({ notices: [], unopened: null });
+    dropGlance("notifications");
+  });
+}
+
+async function loadNotices() {
+  try {
+    showNotices(await island.notices());
+  } catch (error) {
+    console.error("Could not load the notifications", error);
+  }
+}
+
+function showNotices({ notices, news, revision }: Notices) {
+  if (revision < noticesRevision || wantsNotices() === false) return;
+  noticesRevision = revision;
+  const previous = getState().notices[0]?.id;
+  setState({ notices });
+  if (news && notices.length > 0) {
+    setState({ unopened: null });
+    // The list already shows it.
+    if (!getState().expanded) glance("notifications");
+  } else if (notices[0]?.id !== previous && getState().unopened === null) {
+    dropGlance("notifications"); // It was about one that is gone.
+  }
+}
+
 function showTimer(timer: FocusTimer) {
   setState({ timer, timerAt: performance.now() });
 }
 
 /** Subscribes before reading the initial state so no change can be missed. */
 export async function connectIsland(): Promise<void> {
+  followNoticesPreference();
   await Promise.all([
     on("island:volume", (volume) => {
       reported = volume;
@@ -211,15 +291,26 @@ export async function connectIsland(): Promise<void> {
       setState({ battery });
       glance("battery");
     }),
+    on("island:in-use", (inUse) => {
+      const previous = getState().inUse;
+      setState({ inUse });
+      if (newlyInUse(inUse, previous)) glance("inUse");
+      else if (inUse.microphone.length + inUse.camera.length === 0) {
+        setState(({ glances }) => ({ glances: glances.filter((kind) => kind !== "inUse") }));
+      }
+    }),
+    on("island:awake", (awake) => setState({ awake })),
+    on("island:notifications", showNotices),
     on("island:media", showMedia),
     on("island:timer", showTimer),
     on("dock:visibility", (visible) => setState({ visible })),
     on("dock:pressed-outside", () => getState().setExpanded(false)),
     on("dock:pointer-left", () => holdGlances(false)),
   ]);
-  const { volume, microphoneMuted, media, timer } = await island.state();
+  void loadNotices();
+  const { volume, microphoneMuted, media, timer, inUse, awake } = await island.state();
   reported = volume;
-  setState({ volume, microphoneMuted });
+  setState({ volume, microphoneMuted, inUse, awake });
   showMedia(media);
   showTimer(timer);
 }

@@ -64,6 +64,29 @@ Choose **Edit dock** from the sliders menu to move the clock to one edge, keep y
 | Adjust volume | Scroll over the center pill. Click it for playback controls and a timer. |
 | Reveal an auto-hidden dock | Move the pointer to the bottom edge of the screen. |
 
+## New since 0.1.0
+
+These features are in the source code and will be in the next release. To use them today, [build from source](#build-from-source).
+
+- **Type what you want in the launcher.** Besides apps, it finds open windows, Windows settings pages and commands. It also works out sums and converts units.
+
+  | Type | What you get |
+  | --- | --- |
+  | `1250*18%` | The answer. Press <kbd>Enter</kbd> to copy it |
+  | `5 km in miles` | The converted value |
+  | `timer 10`, `volume 40`, `brightness 70` | A ten-minute timer, or the volume or brightness you typed |
+  | `lock`, `sleep`, `restart` | The power command. Restarting and shutting down ask first |
+  | Anything else | A file search or a web search, only when you choose it |
+
+- **Clipboard history.** Press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> to search and paste texts, links, pictures and files you copied. It is off until you turn it on. The history stays in memory. Only texts you pin are saved, encrypted for your Windows account. Copies that password managers mark as private are skipped.
+- **Sound for each app.** Click the volume widget to set the volume of each app or choose where sound plays.
+- **Screen brightness.** Click the battery widget to change the brightness of a laptop's own screen. External monitors are not supported.
+- **Microphone and camera light.** The center pill shows which app is using them.
+- **Keep awake.** Stop the computer from going to sleep from the sliders menu or the launcher.
+- **Weather.** See the temperature on the dock, and click it for the next hours and days. It is off until you turn it on in **Settings → Widgets** and pick a city. Only the city you type and its rounded coordinates go to [Open-Meteo.com](https://open-meteo.com/), which sees your IP address, as any website does. FluxDock asks at most every 30 minutes, while the widget is on screen. Weather data by Open-Meteo.com ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Places come from [GeoNames](https://www.geonames.org/).
+- **Windows notifications.** See who wrote and the first line in the center pill, and click it to open the app. It is off until you turn it on in **Settings → Widgets**, and notifications must be on in Windows too. It stays quiet during games, fullscreen apps and Do not disturb. Notifications are kept in memory only, never saved or sent. This has not yet been tried with a real notification, because they are switched off on the development PC.
+- **To-dos and reminders.** Type `todo buy milk` or `remind me in 20 min to stretch` in the launcher, and see how the time was understood before you press <kbd>Enter</kbd>. A reminder that is due waits in the center pill until you choose **Done** or **Snooze 10 min**. Reminders you missed while the computer was off or asleep appear when it is back. Click the clock for the list and a calendar. They are saved on this computer only, encrypted for your Windows account. The sound of a reminder also plays during a fullscreen game, while the dock stays hidden.
+
 ## Restore the Windows taskbar
 
 Open the **sliders menu → Quit FluxDock**. If the dock is unresponsive, press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> to open Task Manager and end the main FluxDock app. A separate helper is designed to restore the taskbar if the app exits unexpectedly.
@@ -95,7 +118,7 @@ npm test
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-The Windows integration tests run separately. They read the desktop wallpaper, check wireless radios and nearby networks, toggle a temporary startup entry, and briefly register test shortcuts.
+The Windows integration tests run separately. They read the desktop wallpaper, check wireless radios and nearby networks, toggle a temporary startup entry, briefly register test shortcuts, list the sound devices, change the brightness of a built-in screen by 1% and back, ask Open-Meteo.com for the weather in London, count your notifications, put a silent one of their own into the notification center for a moment (this one fails while notifications are off in Windows), and test the clipboard in a separate Windows session space that leaves yours alone.
 
 ```powershell
 cargo test --manifest-path src-tauri/Cargo.toml -- --ignored

@@ -6,7 +6,7 @@ use windows::{
     core::{w, HSTRING, PCWSTR, PWSTR},
     Win32::{
         Foundation::{CloseHandle, LocalFree, ERROR_SUCCESS, HANDLE, HLOCAL},
-        Globalization::{GetLocaleInfoEx, GetUserDefaultLocaleName, LOCALE_ITIME},
+        Globalization::{GetLocaleInfoEx, GetUserDefaultLocaleName, LOCALE_IMEASURE, LOCALE_ITIME},
         Security::{
             Authentication::Identity::{GetUserNameExW, NameDisplay},
             Authorization::ConvertSidToStringSidW,
@@ -102,11 +102,16 @@ pub fn local_time() -> String {
 pub fn region() -> Region {
     let mut locale = [0u16; 85];
     let length = unsafe { GetUserDefaultLocaleName(&mut locale) }.max(1) as usize;
-    let mut hours = [0u16; 4];
-    let read = unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_ITIME, Some(&mut hours)) };
+    // These two are answered with a digit.
+    let is_one = |what| {
+        let mut digit = [0u16; 4];
+        let read = unsafe { GetLocaleInfoEx(PCWSTR::null(), what, Some(&mut digit)) };
+        read > 0 && digit[0] == u16::from(b'1')
+    };
     Region {
         locale: String::from_utf16_lossy(&locale[..length - 1]),
-        hour24: read > 0 && hours[0] == u16::from(b'1'),
+        hour24: is_one(LOCALE_ITIME),
+        fahrenheit: is_one(LOCALE_IMEASURE),
     }
 }
 

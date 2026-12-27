@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { BatteryDetails, Radios, SystemState, TrayApp, TrayClick, WifiNetwork } from "../types/ipc";
+import type { BatteryDetails, Mixer, Radios, SystemState, TrayApp, TrayClick, WifiNetwork } from "../types/ipc";
 
 /** Typed wrappers around the system widgets' commands. */
 export const system = {
@@ -13,6 +13,13 @@ export const system = {
   radios: () => invoke<Radios>("radios"),
   switchRadio: (name: keyof Radios, on: boolean) => invoke<void>("switch_radio", { name, on }),
   battery: () => invoke<BatteryDetails | null>("battery_details"),
+  mixer: () => invoke<Mixer>("mixer"),
+  setAppVolume: (id: string, level: number) => invoke<void>("set_app_volume", { id, level }),
+  setAppMuted: (id: string, muted: boolean) => invoke<void>("set_app_muted", { id, muted }),
+  setOutput: (id: string) => invoke<void>("set_output", { id }),
+  /** `null` when the screen has none that programs can change. */
+  brightness: () => invoke<number | null>("brightness"),
+  setBrightness: (level: number) => invoke<void>("set_brightness", { level }),
   trayApps: () => invoke<TrayApp[]>("tray_apps"),
   openTrayApp: (id: string) => invoke<void>("open_tray_app", { id }),
   clickTrayIcon: (id: string, click: TrayClick) => invoke<void>("click_tray_icon", { id, click }),

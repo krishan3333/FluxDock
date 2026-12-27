@@ -1,6 +1,9 @@
 import type { ClockFormat } from "../types/ipc";
 
-export function formatTime(date: Date, region: ClockFormat | null): string {
+/** The part of it that matters for dates and times. */
+export type TimeFormat = Pick<ClockFormat, "locale" | "hour24">;
+
+export function formatTime(date: Date, region: TimeFormat | null): string {
   return date.toLocaleTimeString(region?.locale, {
     hour: "numeric",
     minute: "2-digit",
