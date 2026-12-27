@@ -9,11 +9,18 @@ import { formatTime } from "../../utils/clock";
 import type { SystemWidget } from "../../utils/widgets";
 import { batteryIcon, volumeIcon } from "../dynamic-island/icons";
 import { networkIcon } from "./icons";
+import { useWeatherItem, WEATHER_WIDTH } from "./useWeatherItem";
 import { WidgetCapsule, type WidgetItem } from "./WidgetCapsule";
 
 const SIGNAL_INTERVAL = 30_000;
 
-const WIDTHS = { network: 36, volume: 54, battery: 62, clock: 84 } satisfies Record<SystemWidget, number>;
+const WIDTHS = {
+  network: 36,
+  volume: 54,
+  battery: 62,
+  clock: 84,
+  weather: WEATHER_WIDTH,
+} satisfies Record<SystemWidget, number>;
 
 export function systemWidth(widgets: readonly SystemWidget[]): number {
   return widgets.length === 0 ? 0 : widgets.reduce((total, widget) => total + WIDTHS[widget], 16);
@@ -28,6 +35,7 @@ export function SystemCapsule({ widgets }: { widgets: SystemWidget[] }) {
         ...useVolumeItem(),
         ...useBatteryItem(),
         ...useClockItem(),
+        ...useWeatherItem(widgets.includes("weather")),
       ]
         .filter((item) => widgets.includes(item.key as SystemWidget))
         .sort((a, b) => widgets.indexOf(a.key as SystemWidget) - widgets.indexOf(b.key as SystemWidget))}

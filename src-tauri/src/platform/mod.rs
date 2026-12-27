@@ -13,6 +13,7 @@ mod com;
 mod enumerate;
 mod fullscreen;
 pub mod hit_test;
+pub mod http;
 pub mod icon_worker;
 mod icons;
 pub mod identity;

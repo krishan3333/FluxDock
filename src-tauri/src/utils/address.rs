@@ -17,7 +17,7 @@ pub enum Place {
 }
 
 /// Leaves only characters that mean nothing in an address.
-fn encode(text: &str) -> String {
+pub fn encode(text: &str) -> String {
     let mut encoded = String::with_capacity(text.len());
     for byte in text.trim().bytes() {
         if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {

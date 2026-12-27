@@ -13,6 +13,7 @@ pub enum Piece {
     Volume,
     Battery,
     Clock,
+    Weather,
     Island,
     Launcher,
     Apps,
@@ -21,13 +22,14 @@ pub enum Piece {
 }
 
 impl Piece {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
         Self::Cpu,
         Self::Memory,
         Self::Network,
         Self::Volume,
         Self::Battery,
         Self::Clock,
+        Self::Weather,
         Self::Island,
         Self::Launcher,
         Self::Apps,
@@ -45,6 +47,7 @@ impl From<Widget> for Piece {
             Widget::Volume => Self::Volume,
             Widget::Battery => Self::Battery,
             Widget::Clock => Self::Clock,
+            Widget::Weather => Self::Weather,
         }
     }
 }
@@ -139,8 +142,12 @@ mod tests {
         assert_eq!(all.len(), Piece::ALL.len());
         all.dedup();
         assert_eq!(all.len(), Piece::ALL.len());
-        // The island usually follows the clock, and the tray the applications.
-        assert_eq!(places.left[..2], [Piece::Clock, Piece::Island]);
+        // The weather and the island usually follow the clock, and the tray the
+        // applications.
+        assert_eq!(
+            places.left[..3],
+            [Piece::Clock, Piece::Weather, Piece::Island]
+        );
         assert!(places.center.ends_with(&[Piece::Apps, Piece::Tray]));
         assert_eq!(places.right, [Piece::Controls]);
 

@@ -40,6 +40,8 @@
     "allow-radios",
     "allow-switch-radio",
     "allow-battery-details",
+    "allow-weather-state",
+    "allow-refresh-weather",
     "allow-island-state",
     "allow-media-artwork",
     "allow-control-media",

@@ -37,6 +37,7 @@ use crate::{
         address::{address, Place},
         logger, Error, Result,
     },
+    weather::{self, Weather, WeatherPlace, WeatherView},
 };
 
 #[derive(Serialize)]
@@ -297,6 +298,9 @@ pub fn change_preferences(
     if new.tray != old.tray {
         notify_area::set_active(new.tray);
     }
+    if new.weather_place != old.weather_place {
+        weather::set_place(app, new.weather_place.as_ref());
+    }
     if new.hide_in_fullscreen != old.hide_in_fullscreen {
         let over_fullscreen = !new.hide_in_fullscreen;
         window::change_visibility(app, move |visibility| {
@@ -516,6 +520,23 @@ pub fn switch_radio(name: RadioName, on: bool) -> Result<()> {
 #[tauri::command(async)]
 pub fn battery_details() -> Option<BatteryDetails> {
     power::battery_details()
+}
+
+#[tauri::command]
+pub fn weather_state(weather: State<Weather>) -> WeatherView {
+    weather.view()
+}
+
+/// Does nothing, and says so, while the weather is off, hidden or recent enough.
+#[tauri::command(async)]
+pub fn refresh_weather(app: AppHandle) -> bool {
+    weather::refresh(&app)
+}
+
+/// Sends the typed name to the weather service, which knows where places are.
+#[tauri::command(async)]
+pub fn find_places(app: AppHandle, name: String) -> Result<Vec<WeatherPlace>> {
+    weather::find_places(&app, &name)
 }
 
 #[tauri::command]

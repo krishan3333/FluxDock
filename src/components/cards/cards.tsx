@@ -13,6 +13,7 @@ import { ClockCard } from "./ClockCard";
 import { NetworkCard } from "./NetworkCard";
 import { TrayCard } from "./TrayCard";
 import { VolumeCard } from "./VolumeCard";
+import { WeatherCard } from "./WeatherCard";
 
 const CARDS: Record<CardKind, { label: string; Content: () => React.ReactNode }> = {
   performance: { label: "Processor and memory", Content: PerformanceCard },
@@ -20,6 +21,7 @@ const CARDS: Record<CardKind, { label: string; Content: () => React.ReactNode }>
   volume: { label: "Volume", Content: VolumeCard },
   battery: { label: "Battery", Content: BatteryCard },
   clock: { label: "Calendar", Content: ClockCard },
+  weather: { label: "Weather", Content: WeatherCard },
   tray: { label: "App tray", Content: TrayCard },
 };
 

@@ -12,6 +12,7 @@ mod system;
 mod taskbar;
 mod tray;
 mod utils;
+mod weather;
 
 use std::{sync::atomic::Ordering, thread, time::Duration};
 
@@ -74,6 +75,9 @@ pub fn run() {
             commands::radios,
             commands::switch_radio,
             commands::battery_details,
+            commands::weather_state,
+            commands::refresh_weather,
+            commands::find_places,
             commands::island_state,
             commands::media_artwork,
             commands::control_media,
@@ -132,6 +136,7 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
 
     // Before the watcher, which reports the battery to it.
     island::start(app)?;
+    weather::start(app); // Before the network, which reports to it.
     system::start(app);
     clipboard::start(app, app.state::<DockState>().preferences().clipboard)?;
 

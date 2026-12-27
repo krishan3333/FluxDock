@@ -23,6 +23,7 @@ import type {
   Surroundings,
   SystemPage,
   Volume,
+  WeatherView,
 } from "../types/ipc";
 
 /** Typed wrappers around the dock's own commands. */
@@ -98,6 +99,7 @@ interface DockEvents {
   "system:battery": Battery;
   /** The clock jumped, or its format may have changed. */
   "system:clock": ClockFormat;
+  "weather:view": WeatherView;
   "island:volume": Volume | null;
   "island:microphone": boolean | null;
   "island:media": Media | null;

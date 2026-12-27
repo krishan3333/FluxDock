@@ -21,6 +21,7 @@ import { AppPicker } from "./AppPicker";
 import { Button, Card, RangeRow, Row, Segmented, Switch, SwitchRow } from "./controls";
 import { ReorderList } from "./ReorderList";
 import { DockStyle } from "./DockStyle";
+import { WeatherSettings } from "./WeatherSettings";
 
 export function General() {
   const [preferences, change] = usePreferences();
@@ -434,6 +435,7 @@ export function Widgets() {
           </div>
         ))}
       </Card>
+      <WeatherSettings />
       <Card title="Dynamic Island">
         <SwitchRow
           title="Show the Dynamic Island"

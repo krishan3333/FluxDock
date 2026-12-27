@@ -36,6 +36,14 @@ pub enum Error {
     ClipGone,
     #[error("That address cannot be opened")]
     Address,
+    #[error("The weather service could not be reached")]
+    Unreachable,
+    #[error("The weather service gave no usable answer")]
+    BadAnswer,
+    #[error("Turn on the weather first")]
+    WeatherOff,
+    #[error("Type between 2 and 80 letters")]
+    PlaceName,
 }
 
 /// Commands report errors to the UI as plain text.

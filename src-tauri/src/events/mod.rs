@@ -10,6 +10,7 @@ use crate::{
     island::{Battery, InUse, MediaView, TimerView, Volume},
     platform::{screen, user},
     system::{Metrics, Network},
+    weather::WeatherView,
 };
 
 /// Each window listens only to what it shows.
@@ -96,6 +97,10 @@ pub fn metrics(app: &AppHandle, metrics: Metrics) {
 
 pub fn network(app: &AppHandle, network: Option<Network>) {
     emit(app, "system:network", network);
+}
+
+pub fn weather(app: &AppHandle, weather: &WeatherView) {
+    emit(app, "weather:view", weather);
 }
 
 /// Every change, unlike `battery`, which is only for news.

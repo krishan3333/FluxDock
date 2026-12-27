@@ -93,6 +93,10 @@ export interface DockPreferences {
   tray: boolean;
   /** `widgets` always has the same order as this. */
   places: Places;
+  /** Where to show the weather for. Nothing is asked for while this is `null`. */
+  weatherPlace: WeatherPlace | null;
+  /** `region` is whatever is usual in the region Windows is set to. */
+  temperatureUnit: "region" | "celsius" | "fahrenheit";
 
   launcherButton: boolean;
   /** Applications that are open but not pinned. */
@@ -141,7 +145,7 @@ export interface SettingsState {
   version: string;
 }
 
-export type Widget = "cpu" | "memory" | "network" | "volume" | "battery" | "clock";
+export type Widget = "cpu" | "memory" | "network" | "volume" | "battery" | "clock" | "weather";
 
 /** A part of the dock that can be moved. */
 export type Piece = Widget | "island" | "launcher" | "apps" | "tray" | "controls";
@@ -295,10 +299,68 @@ export interface Network {
   signal: number | null;
 }
 
-/** How the user likes dates and times written. */
+/** How the user likes dates, times and temperatures written. */
 export interface ClockFormat {
   locale: string;
   hour24: boolean;
+  /** Its system of measurement is the one of the United States. */
+  fahrenheit: boolean;
+}
+
+/** Somewhere to show the weather for. */
+export interface WeatherPlace {
+  name: string;
+  /** What tells it from others of that name, such as `England, United Kingdom`. */
+  area: string;
+  latitude: number;
+  longitude: number;
+}
+
+/** In Celsius, kilometres per hour, percent and seconds since 1970. */
+export interface Forecast {
+  /** Seconds to add to a time to get the clock at the place. */
+  utcOffset: number;
+  /** Such as `Europe/London`. Unlike the offset, it knows when the clocks change. */
+  timeZone: string | null;
+  temperature: number;
+  feelsLike: number | null;
+  humidity: number | null;
+  wind: number | null;
+  /** A weather code of the World Meteorological Organization. */
+  code: number;
+  /** The sun is up. */
+  day: boolean;
+  hours: ForecastHour[];
+  days: ForecastDay[];
+}
+
+export interface ForecastHour {
+  at: number;
+  temperature: number;
+  code: number;
+  day: boolean;
+  /** The chance of rain or snow. */
+  rain: number | null;
+}
+
+export interface ForecastDay {
+  /** When it begins at the place. */
+  at: number;
+  high: number;
+  low: number;
+  code: number;
+  rain: number | null;
+}
+
+/** Times are in milliseconds since 1970. */
+export interface WeatherView {
+  /** The last one that arrived, however old it is. */
+  forecast: Forecast | null;
+  updatedAt: number;
+  /** Why there is nothing newer, in words for the user. */
+  problem: string | null;
+  /** When it is worth asking again. */
+  nextAt: number;
 }
 
 export interface SystemState {

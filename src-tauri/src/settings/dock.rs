@@ -4,7 +4,10 @@ use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use super::places::Places;
-use crate::system::Widget;
+use crate::{
+    system::Widget,
+    weather::{TemperatureUnit, WeatherPlace},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -84,7 +87,7 @@ impl Default for IslandPreferences {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DockPreferences {
     // General
@@ -145,6 +148,9 @@ pub struct DockPreferences {
     pub tray: bool,
     /// `widgets` always has the same order as this.
     pub places: Places,
+    /// Where to show the weather for. Nothing is asked for while this is `None`.
+    pub weather_place: Option<WeatherPlace>,
+    pub temperature_unit: TemperatureUnit,
 
     // Applications
     pub launcher_button: bool,
@@ -196,6 +202,8 @@ impl Default for DockPreferences {
             island: IslandPreferences::default(),
             tray: true,
             places: Places::default(),
+            weather_place: None,
+            temperature_unit: TemperatureUnit::Region,
             launcher_button: true,
             running_apps: true,
             group_windows: true,
@@ -254,6 +262,7 @@ impl DockPreferences {
             new
         });
         self.places.tidy();
+        self.weather_place = self.weather_place.and_then(WeatherPlace::checked);
         self
     }
 
@@ -422,6 +431,66 @@ mod tests {
             lenient(serde_json::to_value(&swapped).unwrap()).unwrap(),
             swapped
         );
+    }
+
+    /// As written by the version before the weather, with parts at the edges.
+    #[test]
+    fn files_from_before_the_weather_keep_their_arrangement() {
+        let stored = json!({
+            "widgets": ["volume", "cpu", "clock"],
+            "places": {
+                "left": ["volume"],
+                "center": ["cpu", "memory", "network", "battery", "island", "launcher", "apps", "tray"],
+                "right": ["clock", "controls"],
+            },
+        });
+        let read = lenient(stored).unwrap();
+        assert_eq!(read.widgets, [Widget::Volume, Widget::Cpu, Widget::Clock]);
+        assert_eq!(
+            serde_json::to_value(&read.places).unwrap(),
+            json!({
+                "left": ["volume"],
+                "center": ["cpu", "memory", "network", "battery", "island", "launcher", "apps", "tray"],
+                "right": ["clock", "weather", "controls"],
+            })
+        );
+        assert_eq!(read.weather_place, None);
+
+        // Turning it on leaves the others where they were.
+        let on = read
+            .with(fields(
+                json!({ "widgets": ["volume", "cpu", "clock", "weather"] }),
+            ))
+            .unwrap();
+        assert_eq!(on.places, read.places);
+        assert_eq!(on.widgets.last(), Some(&Widget::Weather));
+    }
+
+    #[test]
+    fn the_weather_is_off_and_nowhere_until_chosen() {
+        let fresh = DockPreferences::default();
+        assert!(!fresh.widgets.contains(&Widget::Weather));
+        assert_eq!(fresh.weather_place, None);
+        let place = |latitude: Value| {
+            json!({ "weatherPlace": { "name": "London", "area": "England",
+                "latitude": latitude, "longitude": -0.12574 } })
+        };
+        let chosen = fresh.with(fields(place(json!(51.50853)))).unwrap();
+        let london = chosen.weather_place.as_ref().unwrap();
+        assert_eq!((london.latitude, london.longitude), (51.51, -0.13));
+        let stored = serde_json::to_value(&chosen).unwrap();
+        assert_eq!(lenient(stored).unwrap(), chosen);
+
+        // One bad value costs only itself.
+        let mut stored = place(json!(910));
+        stored["temperatureUnit"] = json!("fahrenheit");
+        let read = lenient(stored).unwrap();
+        assert_eq!(read.weather_place, None);
+        assert_eq!(read.temperature_unit, TemperatureUnit::Fahrenheit);
+        let gone = chosen
+            .with(fields(json!({ "weatherPlace": null })))
+            .unwrap();
+        assert_eq!(gone.weather_place, None);
     }
 
     #[test]

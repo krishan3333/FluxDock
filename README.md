@@ -83,6 +83,7 @@ These features are in the source code and will be in the next release. To use th
 - **Screen brightness.** Click the battery widget to change the brightness of a laptop's own screen. External monitors are not supported.
 - **Microphone and camera light.** The center pill shows which app is using them.
 - **Keep awake.** Stop the computer from going to sleep from the sliders menu or the launcher.
+- **Weather.** See the temperature on the dock, and click it for the next hours and days. It is off until you turn it on in **Settings → Widgets** and pick a city. Only the city you type and its rounded coordinates go to [Open-Meteo.com](https://open-meteo.com/), which sees your IP address, as any website does. FluxDock asks at most every 30 minutes, while the widget is on screen. Weather data by Open-Meteo.com ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Places come from [GeoNames](https://www.geonames.org/).
 
 ## Restore the Windows taskbar
 
@@ -115,7 +116,7 @@ npm test
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-The Windows integration tests run separately. They read the desktop wallpaper, check wireless radios and nearby networks, toggle a temporary startup entry, briefly register test shortcuts, list the sound devices, change the brightness of a built-in screen by 1% and back, and test the clipboard in a separate Windows session space that leaves yours alone.
+The Windows integration tests run separately. They read the desktop wallpaper, check wireless radios and nearby networks, toggle a temporary startup entry, briefly register test shortcuts, list the sound devices, change the brightness of a built-in screen by 1% and back, ask Open-Meteo.com for the weather in London, and test the clipboard in a separate Windows session space that leaves yours alone.
 
 ```powershell
 cargo test --manifest-path src-tauri/Cargo.toml -- --ignored

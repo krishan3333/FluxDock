@@ -6,9 +6,19 @@ import { connectIsland } from "./stores/islandStore";
 import { connectLauncher } from "./stores/launcherStore";
 import { connectPreviews } from "./stores/previewStore";
 import { connectSystem } from "./stores/systemStore";
+import { connectWeather } from "./stores/weatherStore";
 
 export function connect() {
-  for (const part of [connectDock, connectIsland, connectSystem, connectLauncher, connectClipboard, connectPreviews]) {
+  const parts = [
+    connectDock,
+    connectIsland,
+    connectSystem,
+    connectWeather,
+    connectLauncher,
+    connectClipboard,
+    connectPreviews,
+  ];
+  for (const part of parts) {
     part().catch((error: unknown) => console.error(`${part.name} failed`, error));
   }
 }

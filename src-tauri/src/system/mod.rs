@@ -19,6 +19,7 @@ use crate::{
         user,
     },
     utils::{Error, Result},
+    weather,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,10 +31,12 @@ pub enum Widget {
     Volume,
     Battery,
     Clock,
+    Weather,
 }
 
 impl Widget {
-    /// Volume is left out because the island already shows it.
+    /// Volume is left out because the island already shows it, and the weather
+    /// because it uses the internet.
     pub const DEFAULT: [Self; 5] = [
         Self::Cpu,
         Self::Memory,
@@ -173,11 +176,13 @@ pub struct MixerView {
     pub apps: Vec<MixerApp>,
 }
 
-/// How the user likes dates and times written.
+/// How the user likes dates, times and temperatures written.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Region {
     pub locale: String,
     pub hour24: bool,
+    /// Its system of measurement is the one of the United States.
+    pub fahrenheit: bool,
 }
 
 #[derive(Serialize)]
@@ -225,7 +230,12 @@ pub fn refresh_network(app: &AppHandle) {
     let network = network::current();
     if *known != network {
         events::network(app, network.clone());
+        let online = |network: &Option<Network>| network.as_ref().is_some_and(|it| it.internet);
+        let reconnected = online(&network) && !online(&known);
         *known = network;
+        if reconnected {
+            weather::reconnected(app);
+        }
     }
 }
 

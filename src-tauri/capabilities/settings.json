@@ -19,6 +19,8 @@
     "allow-set-launch-on-startup",
     "allow-open-log",
     "allow-edit-dock",
+    "allow-find-places",
+    "allow-open-place",
     "allow-restart-app",
     "allow-quit-app"
   ]

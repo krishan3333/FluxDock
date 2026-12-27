@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Places } from "../types/ipc";
-import { blocksOf, placePiece, showPiece, stepPiece } from "./places";
+import { blocksOf, DEFAULT_PLACES, isShown, PIECES, placePiece, showPiece, stepPiece } from "./places";
 
 const places: Places = {
   left: ["clock"],
@@ -36,6 +36,18 @@ describe("places", () => {
     expect(showPiece({ ...shown, places }, "volume", true).widgets).toEqual(["clock", "cpu", "volume", "network"]);
     expect(showPiece({ ...shown, places }, "clock", false).widgets).toEqual(["cpu", "network"]);
     expect(showPiece({ ...shown, places }, "tray", false)).toEqual({ tray: false });
+  });
+
+  it("knows every part, and has the weather next to the clock", () => {
+    expect([...DEFAULT_PLACES.center].sort()).toEqual(Object.keys(PIECES).sort());
+    expect(DEFAULT_PLACES.center.slice(5, 7)).toEqual(["clock", "weather"]);
+    expect(isShown(shown, "weather")).toBe(false);
+    const here = { ...shown, places: DEFAULT_PLACES };
+    expect(showPiece(here, "weather", true)).toEqual({ widgets: ["cpu", "network", "clock", "weather"] });
+    expect(blocksOf(["clock", "weather", "island"])).toEqual([
+      { kind: "system", widgets: ["clock", "weather"] },
+      { kind: "island" },
+    ]);
   });
 
   it("groups neighbours of a kind", () => {
