@@ -16,14 +16,15 @@ interface CardProps {
   /** Horizontal centre of whatever opened the card. */
   anchor: number;
   viewport: number;
+  width?: number;
   children: ReactNode;
 }
 
 /** A small window above a widget. */
-export function Card({ label, anchor, viewport, children }: CardProps) {
+export function Card({ label, anchor, viewport, width = WIDTH, children }: CardProps) {
   const element = useRef<HTMLDivElement>(null);
   const { spring, fade } = useMotionTokens();
-  const left = Math.max(EDGE, Math.min(viewport - WIDTH - EDGE, anchor - WIDTH / 2));
+  const left = Math.max(EDGE, Math.min(viewport - width - EDGE, anchor - width / 2));
   usePopup(element);
   return (
     <motion.div
@@ -34,9 +35,9 @@ export function Card({ label, anchor, viewport, children }: CardProps) {
       className="menu fixed z-20 p-4"
       style={{
         left,
-        width: WIDTH,
+        width,
         bottom: "calc(var(--dock-top) + 12px)",
-        originX: (anchor - left) / WIDTH,
+        originX: (anchor - left) / width,
         originY: 1,
       }}
       initial={{ opacity: 0, scale: 0.94, y: 10 }}

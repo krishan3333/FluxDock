@@ -13,6 +13,7 @@ import { closeLauncher, useLauncherStore } from "../../stores/launcherStore";
 import { usePreviewStore } from "../../stores/previewStore";
 import { refreshRegions } from "../../services/regions";
 import { system } from "../../services/system";
+import type { Piece } from "../../types/ipc";
 import { fitCapsules } from "../../utils/layout";
 import { type Block, blocksOf, type Zone, ZONES } from "../../utils/places";
 import type { WidgetGroup } from "../../utils/widgets";
@@ -93,16 +94,19 @@ export function Dock() {
   const shape = useShape();
   const tucked = useAutoHide();
   const isShown = useShownPieces();
+  // A reminder needs an answer, even from those who turned the island off.
+  const hasIsland = islandShows.enabled || island.mode === "reminder";
   const blocks = useMemo(() => {
-    const of = (zone: Zone) => blocksOf(places[zone].filter(isShown));
+    const isHere = (piece: Piece) => isShown(piece) || (piece === "island" && hasIsland);
+    const of = (zone: Zone) => blocksOf(places[zone].filter(isHere));
     return { left: of("left"), center: of("center"), right: of("right") };
-  }, [places, isShown]);
+  }, [places, isShown, hasIsland]);
   const spread = blocks.left.length > 0 || blocks.right.length > 0;
   // Load readings are the first to make room for icons.
   const groups = ZONES.flatMap((zone) => blocks[zone]).filter(isGroup);
   const dispensable = [...groups].sort((a, b) => a.kind.localeCompare(b.kind));
   const taken =
-    (islandShows.enabled ? island.width : 0) +
+    (hasIsland ? island.width : 0) +
     (launcherButton ? shape.height : 0) +
     (tray ? TRAY_WIDTH + GAP : 0);
   const { shown, slot } = fitCapsules(

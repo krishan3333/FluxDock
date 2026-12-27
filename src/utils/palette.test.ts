@@ -46,6 +46,20 @@ describe("the launcher's search", () => {
     expect(rows("volume 400").some((row) => row.id === "volume")).toBe(false);
   });
 
+  it("adds to-dos and reminders, and finds their list", () => {
+    const now = new Date(2026, 11, 28, 14, 15);
+    expect(rows("remind me at 18:30 to call home", { now, hour24: true })[0]).toMatchObject({
+      title: "Remind me today at 18:30",
+      action: { kind: "todo", text: "call home", when: { kind: "time", day: 28, hour: 18, minute: 30 } },
+    });
+    expect(rows("todo buy milk")[0]?.action).toEqual({ kind: "todo", text: "buy milk", when: null });
+    // Not a unit conversion, although it looks like one.
+    expect(rows("todo 5 km in miles")[0]?.action.kind).toBe("todo");
+    for (const query of ["todo", "todo list", "to-do", "tasks", "remind"]) {
+      expect(rows(query)[0]?.action, query).toEqual({ kind: "todoList" });
+    }
+  });
+
   it("puts the group with the best match first", () => {
     expect(titles("lock")).toEqual(["Commands", "Applications", "Look elsewhere"]);
     expect(titles("clock")[0]).toBe("Applications");

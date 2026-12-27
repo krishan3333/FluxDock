@@ -34,6 +34,8 @@ pub enum Error {
     Brightness,
     #[error("It is no longer in the clipboard history")]
     ClipGone,
+    #[error("{0}")]
+    Todo(&'static str),
     #[error("That address cannot be opened")]
     Address,
 }

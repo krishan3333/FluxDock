@@ -1,7 +1,8 @@
-import type { DockApp, LauncherApp, Place, PowerAction, SystemPage, WebPlace } from "../types/ipc";
+import type { DockApp, LauncherApp, Place, PowerAction, SystemPage, WebPlace, When } from "../types/ipc";
 import { calculate, formatNumber, tidy } from "./calculate";
 import { convert } from "./convert";
 import { score, search } from "./fuzzy";
+import { todoRows } from "./reminders";
 
 /** What choosing a row does. `stores/launcherActions.ts` carries it out. */
 export type Action =
@@ -16,6 +17,10 @@ export type Action =
   | { kind: "page"; page: SystemPage }
   | { kind: "place"; place: Place; text: string }
   | { kind: "clipboard" }
+  | { kind: "todo"; text: string; when: When | null }
+  | { kind: "todoList" }
+  /** Only says why something cannot be done. */
+  | { kind: "explain"; text: string }
   | { kind: "showDesktop" }
   | { kind: "editDock" }
   | { kind: "settings" };
@@ -45,6 +50,8 @@ export interface PaletteInputs {
   awake: boolean;
   webSearch: "off" | WebPlace;
   locale?: string;
+  hour24?: boolean;
+  now?: Date;
 }
 
 const MAX_WINDOWS = 5;
@@ -74,6 +81,7 @@ const page = (name: string, page: SystemPage, also?: string): Command => ({
 
 const COMMANDS: readonly Command[] = [
   { name: "Clipboard history", also: "paste copied", action: { kind: "clipboard" } },
+  { name: "To-do list", also: "todo list tasks reminders calendar", action: { kind: "todoList" } },
   { name: "Lock", also: "lock screen", action: { kind: "power", action: "lock" } },
   { name: "Sleep", also: "suspend standby", action: { kind: "power", action: "sleep" } },
   { name: "Restart the computer", also: "reboot", action: { kind: "power", action: "restart" }, confirm: true },
@@ -238,7 +246,9 @@ const best = <T extends { points: number }>(found: T[], most: number) =>
 export function findAll(inputs: PaletteInputs): Section[] {
   const query = clean(inputs.query);
   if (!query) return [];
-  const answers = direct(query, inputs.locale);
+  const region = inputs.locale ? { locale: inputs.locale, hour24: inputs.hour24 ?? false } : null;
+  const todos = todoRows(query, { now: inputs.now ?? new Date(), region });
+  const answers = todos.length ? todos : direct(query, inputs.locale);
   if (isSite(query)) {
     answers.push({ id: "site", title: `Open ${query}`, detail: "Browser", hint: "Open", action: { kind: "place", place: "site", text: query } });
   }

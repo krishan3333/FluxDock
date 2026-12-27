@@ -1,9 +1,10 @@
 import { dock } from "../services/dock";
 import { system } from "../services/system";
+import { todos } from "../services/todos";
 import type { Action, Row } from "../utils/palette";
 import { useDockStore } from "./dockStore";
 import { useIslandStore } from "./islandStore";
-import { closeLauncher, openLauncher, useLauncherStore } from "./launcherStore";
+import { closeLauncher, focusDock, openLauncher, useLauncherStore } from "./launcherStore";
 
 /** What the user can do by themselves when it did not work. */
 const PROBLEMS: Partial<Record<Action["kind"], string>> = {
@@ -21,6 +22,18 @@ export async function runRow({ action, title }: Row): Promise<void> {
     switch (action.kind) {
       case "clipboard":
         return openLauncher("clipboard");
+      case "todo":
+        await todos.change({ kind: "add", text: action.text, when: action.when });
+        return closeLauncher();
+      case "todoList":
+        focusDock();
+        // Once the dock has the keyboard, which the card then takes from it.
+        return void setTimeout(() => {
+          useDockStore.getState().openMenu({ kind: "card", card: "clock", anchor: window.innerWidth / 2 });
+          requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-add-todo]")?.focus());
+        });
+      case "explain":
+        return useLauncherStore.setState({ problem: action.text });
       case "copy":
         await dock.copyText(action.text);
         return closeLauncher();
@@ -65,6 +78,8 @@ export async function runRow({ action, title }: Row): Promise<void> {
     }
   } catch (error) {
     console.error("Launcher command failed", title, error);
-    useLauncherStore.setState({ problem: PROBLEMS[action.kind] ?? "That did not work" });
+    // The list says itself what is wrong, such as that it is full.
+    const problem = action.kind === "todo" ? String(error) : (PROBLEMS[action.kind] ?? "That did not work");
+    useLauncherStore.setState({ problem });
   }
 }

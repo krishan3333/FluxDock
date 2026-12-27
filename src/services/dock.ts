@@ -22,6 +22,7 @@ import type {
   Size,
   Surroundings,
   SystemPage,
+  Todos,
   Volume,
 } from "../types/ipc";
 
@@ -92,6 +93,7 @@ interface DockEvents {
   /** The clipboard history's global shortcut was pressed. */
   "clipboard:toggle": null;
   "clipboard:clips": Clip[];
+  "todos:changed": Todos;
   /** Every two seconds while a load widget is on screen. */
   "system:metrics": Metrics;
   "system:network": Network | null;

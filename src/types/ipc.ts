@@ -127,6 +127,48 @@ export interface Clip {
   pinned: boolean;
 }
 
+/** What a clock on the wall shows. Months start at 1. */
+export interface LocalTime {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+}
+
+type LocalDay = Pick<LocalTime, "year" | "month" | "day">;
+
+/** `day` is only shown on the calendar; the others are reminders. */
+export type Due =
+  /** Milliseconds since 1970. */
+  { kind: "moment"; at: number } | ({ kind: "day" } & LocalDay) | ({ kind: "time" } & LocalTime);
+
+/** `after` counts from the moment it is added. */
+export type When = { kind: "after"; seconds: number } | Exclude<Due, { kind: "moment" }>;
+
+export interface Todo {
+  id: number;
+  text: string;
+  due: Due | null;
+  done: boolean;
+  /** Its time came and the user has not answered yet. */
+  ringing: boolean;
+}
+
+export interface Todos {
+  items: Todo[];
+  /** Something the user should know about the list. */
+  problem: string | null;
+}
+
+export type TodoAction =
+  | { kind: "add"; text: string; when: When | null }
+  | { kind: "setDone"; id: number; done: boolean }
+  /** For ten minutes. */
+  | { kind: "snooze"; id: number }
+  | { kind: "remove"; id: number }
+  | { kind: "clearDone" };
+
 /** What the desktop around the dock looks like. */
 export interface Surroundings {
   /** Windows uses its light theme for the taskbar. */

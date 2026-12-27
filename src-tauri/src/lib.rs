@@ -10,6 +10,7 @@ mod platform;
 mod settings;
 mod system;
 mod taskbar;
+mod todos;
 mod tray;
 mod utils;
 
@@ -82,6 +83,8 @@ pub fn run() {
             commands::set_metering,
             commands::control_timer,
             commands::keep_awake,
+            commands::todos,
+            commands::change_todos,
             commands::power,
             commands::open_place,
             commands::copy_text,
@@ -134,6 +137,7 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     island::start(app)?;
     system::start(app);
     clipboard::start(app, app.state::<DockState>().preferences().clipboard)?;
+    todos::start(app)?;
 
     // Watching starts before the window exists so its first snapshot is ready
     // by the time the UI asks for it.
@@ -210,10 +214,14 @@ fn on_shell_event(app: &AppHandle, event: ShellEvent) {
         }
         ShellEvent::Resumed => {
             island::with(app, |island| island.timer.recheck());
+            todos::recheck(app);
             events::clock(app);
             refresh_surroundings(app); // A slideshow may have moved on.
         }
-        ShellEvent::ClockChanged => events::clock(app),
+        ShellEvent::ClockChanged => {
+            todos::recheck(app);
+            events::clock(app);
+        }
         ShellEvent::Metrics(metrics) => events::metrics(app, metrics),
         ShellEvent::Activated => {
             if app.state::<DockState>().focused.load(Ordering::Relaxed) {

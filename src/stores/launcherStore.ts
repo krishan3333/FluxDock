@@ -46,6 +46,7 @@ function report(action: Promise<void>) {
 export function openLauncher(view: LauncherView = "search") {
   // Changing between the two keeps the keyboard.
   if (getState().open) return setState({ view, problem: null });
+  borrowed = false; // The launcher takes it over.
   dismissPreview();
   useDockStore.getState().closeMenu();
   useIslandStore.getState().setExpanded(false);
@@ -80,8 +81,24 @@ export function leaveDock(giveBack = true) {
   report(dock.releaseFocus(giveBack));
 }
 
+/** A card with something to type in has the keyboard. */
+let borrowed = false;
+
+export function borrowKeyboard() {
+  if (borrowed || getState().open || getState().dockFocused) return;
+  borrowed = true;
+  report(dock.takeFocus());
+}
+
+export function returnKeyboard(giveBack = true) {
+  if (!borrowed) return;
+  borrowed = false;
+  report(dock.releaseFocus(giveBack));
+}
+
 /** Someone else has the keyboard, or nobody can see the dock. */
 function loseFocus() {
+  returnKeyboard(false);
   closeLauncher(false);
   leaveDock(false);
 }

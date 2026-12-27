@@ -9,6 +9,7 @@ pub mod awake;
 pub mod backdrop;
 pub mod brightness;
 pub mod clipboard;
+pub mod clock;
 mod com;
 mod enumerate;
 mod fullscreen;

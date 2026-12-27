@@ -7,6 +7,7 @@ import { IconButton } from "../common/IconButton";
 import { Slider } from "../common/Slider";
 import { Artwork } from "./Artwork";
 import { batteryIcon, volumeIcon } from "./icons";
+import { Reminder, useReminderLabel } from "./Reminder";
 import { TimerRing } from "./TimerRing";
 import { Visualizer } from "./Visualizer";
 
@@ -18,6 +19,7 @@ const VIEWS: Record<CompactMode, () => ReactNode> = {
   inUse: InUseView,
   microphone: MicrophoneView,
   battery: BatteryView,
+  reminder: ReminderView,
   finished: FinishedView,
   media: MediaView,
   timer: TimerView,
@@ -120,6 +122,14 @@ function BatteryView() {
       <Icon size={20} strokeWidth={1.75} className={low ? "text-warning" : "text-accent"} />
       <span>{text}</span>
       <span className="text-ink-muted tabular-nums">{battery.percent}%</span>
+    </Pill>
+  );
+}
+
+function ReminderView() {
+  return (
+    <Pill label={useReminderLabel()}>
+      <Reminder lines={1} />
     </Pill>
   );
 }

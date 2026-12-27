@@ -49,6 +49,8 @@ const COMMANDS: &[&str] = &[
     "set_metering",
     "control_timer",
     "keep_awake",
+    "todos",
+    "change_todos",
     "power",
     "open_place",
     "copy_text",

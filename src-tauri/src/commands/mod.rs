@@ -32,6 +32,7 @@ use crate::{
         self, BatteryDetails, MixerView, RadioName, Radios, System, SystemView, TrayApp, TrayClick,
         WifiNetwork,
     },
+    todos::{TodoAction, Todos, TodosView},
     tray,
     utils::{
         address::{address, Place},
@@ -564,6 +565,16 @@ pub fn keep_awake(app: AppHandle, on: bool) -> Result<()> {
     awake::set(on)?;
     events::awake(&app, on);
     Ok(())
+}
+
+#[tauri::command(async)]
+pub fn todos(todos: State<Todos>) -> TodosView {
+    todos.view()
+}
+
+#[tauri::command(async)]
+pub fn change_todos(todos: State<Todos>, action: TodoAction) -> Result<()> {
+    todos.apply(action)
 }
 
 #[tauri::command(async)]

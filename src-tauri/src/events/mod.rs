@@ -10,6 +10,7 @@ use crate::{
     island::{Battery, InUse, MediaView, TimerView, Volume},
     platform::{screen, user},
     system::{Metrics, Network},
+    todos::TodosView,
 };
 
 /// Each window listens only to what it shows.
@@ -71,6 +72,10 @@ pub fn toggle_clipboard(app: &AppHandle) {
 
 pub fn clips(app: &AppHandle, clips: &[ClipView]) {
     emit(app, "clipboard:clips", clips);
+}
+
+pub fn todos(app: &AppHandle, todos: &TodosView) {
+    emit(app, "todos:changed", todos);
 }
 
 pub fn in_use(app: &AppHandle, in_use: &InUse) {

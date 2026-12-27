@@ -4,12 +4,14 @@ import type { FocusTimer, InUse, IslandPreferences, Media } from "../types/ipc";
 export const GLANCES = ["volume", "inUse", "microphone", "battery"] as const;
 export type Glance = (typeof GLANCES)[number];
 
-export type IslandMode = "expanded" | Glance | "finished" | "media" | "timer" | "idle";
+export type IslandMode = "expanded" | Glance | "reminder" | "finished" | "media" | "timer" | "idle";
 
 export interface IslandInputs {
   expanded: boolean;
   /** News that has not timed out yet. */
   glances: readonly Glance[];
+  /** A reminder is due and waits for an answer. */
+  reminding?: boolean;
   timer: FocusTimer;
   media: Media | null;
   /** Music is playing, or was a moment ago. */
@@ -42,10 +44,11 @@ export function timerIsActive({ phase }: FocusTimer): boolean {
  * replacing them: nothing is remembered here, so when the news times out the
  * activity underneath is simply what remains.
  */
-export function islandMode({ expanded, glances, timer, media, listening, shows }: IslandInputs): IslandMode {
+export function islandMode({ expanded, glances, reminding, timer, media, listening, shows }: IslandInputs): IslandMode {
   if (expanded) return "expanded";
   const glance = GLANCES.find((kind) => glances.includes(kind) && shows[kind]);
   if (glance) return glance;
+  if (reminding) return "reminder";
   if (timer.phase === "finished") return "finished";
   if (media?.playing && shows.media) return "media";
   if (timerIsActive(timer)) return "timer";
@@ -62,12 +65,14 @@ export const TRANSPORT_HEIGHT = 36;
 export const VOLUME_HEIGHT = 36;
 export const TIMER_HEIGHT = 40;
 export const IN_USE_HEIGHT = 20;
+export const REMINDER_HEIGHT = 48;
 
 const WIDTHS: Record<Exclude<IslandMode, "idle" | "media" | "expanded">, number> = {
   volume: 236,
   inUse: 288,
   microphone: 188,
   battery: 172,
+  reminder: 400,
   finished: 164,
   timer: 124,
 };
@@ -83,13 +88,14 @@ interface Devices {
   awake: boolean;
   /** Something uses the microphone or the camera. */
   inUse: boolean;
+  reminding?: boolean;
   height: number;
 }
 
 export function islandSize(
   mode: IslandMode,
   { timer, media }: Pick<IslandInputs, "timer" | "media">,
-  { hasVolume, microphoneMuted, awake, inUse, height }: Devices,
+  { hasVolume, microphoneMuted, awake, inUse, reminding, height }: Devices,
 ): IslandSize {
   switch (mode) {
     case "expanded": {
@@ -98,6 +104,7 @@ export function islandSize(
       if (media) rows.push(TRACK_HEIGHT, TRANSPORT_HEIGHT);
       if (media?.durationMs) rows.push(PROGRESS_HEIGHT);
       if (inUse) rows.push(IN_USE_HEIGHT);
+      if (reminding) rows.push(REMINDER_HEIGHT);
       const content = rows.reduce((total, row) => total + row, SECTION_GAP * (rows.length - 1));
       return { width: EXPANDED_WIDTH, height: content + EXPANDED_PADDING * 2 };
     }

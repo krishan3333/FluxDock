@@ -35,6 +35,7 @@ import { IconButton } from "../common/IconButton";
 import { Slider } from "../common/Slider";
 import { Artwork } from "./Artwork";
 import { volumeIcon } from "./icons";
+import { ReminderRow } from "./Reminder";
 import { TimerRing } from "./TimerRing";
 import { Visualizer } from "./Visualizer";
 
@@ -46,6 +47,7 @@ export function Expanded() {
       style={{ padding: EXPANDED_PADDING, gap: SECTION_GAP }}
     >
       <InUseRow />
+      <ReminderRow />
       {media && <Player media={media} />}
       <VolumeRow />
       <TimerRow />
