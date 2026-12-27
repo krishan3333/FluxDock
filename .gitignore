@@ -4,6 +4,9 @@
 !/assets/
 /assets/*
 !/assets/dock-preview.png
+!/assets/fluxdock.webp
+!/assets/fluxdock.mp4
+!/assets/reminder.webp
 !/index.html
 !/package.json
 !/package-lock.json
@@ -19,6 +22,7 @@
 
 /scripts/*
 !/scripts/third-party.mjs
+!/scripts/sign-windows.ps1
 
 /download/*
 !/download/*-setup.exe

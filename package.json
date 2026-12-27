@@ -1,11 +1,13 @@
 {
   "name": "fluxdock",
   "private": true,
-  "version": "0.1.0",
+  "license": "MIT",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:signed": "powershell.exe -NoProfile -File scripts/sign-windows.ps1",
     "typecheck": "tsc --noEmit",
     "notices": "node scripts/third-party.mjs",
     "test": "vitest run",

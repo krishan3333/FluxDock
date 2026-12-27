@@ -1,116 +1,139 @@
 <p align="center">
-  <img src="src-tauri/icons/128x128.png" width="80" height="80" alt="">
+  <a href="assets/fluxdock.mp4?raw=true">
+    <img src="assets/fluxdock.webp" width="100%" alt="FluxDock on two Windows desktops. Hovering over Photos reveals two windows. Clicking the playing song opens the music controls and a focus timer.">
+  </a>
 </p>
 
 <h1 align="center">FluxDock</h1>
 
 <p align="center">
-  A customizable floating dock for Windows 11.<br>
-  Launch apps, switch between windows, and control your music from one row.
+  <strong>A floating dock for Windows 11.</strong><br>
+  Switch windows, set reminders, keep files handy and control your music from one row.
 </p>
 
 <p align="center">
-  <a href="https://github.com/krishan3333/FluxDock/raw/main/download/FluxDock_0.1.0_x64-setup.exe"><b>Download for Windows 11</b></a> ·
+  <a href="assets/fluxdock.mp4?raw=true"><strong>Watch the 28-second tour</strong> (MP4, 6.5 MB)</a><br>
+  <a href="download/FluxDock_0.2.0_x64-setup.exe?raw=true"><strong>Download 0.2.0</strong></a> (unsigned) ·
   <a href="#install">Install</a> ·
-  <a href="#make-it-yours">Customize</a> ·
-  <a href="#restore-the-windows-taskbar">Restore the taskbar</a> ·
-  <a href="#build-from-source">Build from source</a>
+  <a href="#whats-new">What's new</a>
 </p>
 
-![FluxDock's Appearance panel showing the Glass preset with sample apps, system widgets, and six dock styles](assets/dock-preview.png)
-
-FluxDock temporarily hides the Windows taskbar on **all displays** and puts a dock on the display you choose. Your usual taskbar comes back when you quit FluxDock. You can still press <kbd>Win</kbd> to open Start.
+> [!IMPORTANT]
+> FluxDock hides the Windows taskbar on **all displays** and puts the dock on **one display** of your choice. Press <kbd>Win</kbd> for Start. To [bring the taskbar back](#restore-the-windows-taskbar), open the sliders menu and choose **Quit FluxDock**.
 
 ## Install
 
-FluxDock targets **Windows 11 x64** and uses Microsoft Edge WebView2. Windows 10 and ARM devices haven't been tested.
+**Windows 11 x64** · **1.85 MB** · **Per-user install**<br>
+Windows 10 and ARM devices are untested.
 
-1. **[Download FluxDock 0.1.0](https://github.com/krishan3333/FluxDock/raw/main/download/FluxDock_0.1.0_x64-setup.exe)** (1.6 MB).
-2. Run the installer. It installs for your Windows account and downloads WebView2 if needed. The installer isn't signed, so Windows SmartScreen may warn about an unknown publisher. To continue, choose **More info → Run anyway**.
-3. Open FluxDock and press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd>. Type part of an app's name and press <kbd>Enter</kbd> to launch it.
+> [!WARNING]
+> The 0.2.0 installer is unsigned. Windows cannot verify the publisher. If Windows blocks it, keep the protection in place and [build from source](#build-from-source) or wait for a signed release.
 
-To check the download, compare its SHA-256 with the output of `Get-FileHash` in PowerShell:
+Upgrading from 0.1.0? Quit FluxDock from the sliders menu before running the new installer.
 
-```text
-d5fac592f14035f5129e2ace71aa522ba0a9282642bfbbdc9658ed96d2714a50
+1. [**Download FluxDock 0.2.0 for Windows x64**](download/FluxDock_0.2.0_x64-setup.exe?raw=true) and run the installer. It downloads Microsoft Edge WebView2 if needed.
+2. Open FluxDock. Press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd>, type an app name and press <kbd>Enter</kbd>.
+3. Right-click its dock icon, choose **Pin to dock**, then drag it into place.
+
+<details>
+<summary>Verify the 0.2.0 installer’s SHA-256</summary>
+
+Run this in PowerShell from the download folder.
+
+```powershell
+Get-FileHash .\FluxDock_0.2.0_x64-setup.exe -Algorithm SHA256
 ```
 
-To remove FluxDock, open **Windows Settings → Apps → Installed apps**.
+Compare the result with the SHA-256 below. A match checks the file contents. It cannot verify the publisher.
 
-## Make it yours
+```text
+56c692c9bbc9078cab570c3c3089e74c82ac3afcf46150b5002db3c45ade01a3
+```
 
-Open the **sliders menu → Settings → Appearance** to try a preset. Changes appear on the dock as you make them.
+</details>
 
-| Preset | What you get |
+## What's new
+
+**FluxDock 0.2.0** adds reminders, a file shelf and per-app sound controls. The launcher can now switch windows, calculate answers and run commands.
+
+Press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> and type `remind me in 20 min to Stretch`. Check the time FluxDock shows, then press <kbd>Enter</kbd>. When the reminder appears, choose **Done** or **Snooze 10 min**.
+
+![Typing a reminder at 18:40 schedules it for 19:00. Twenty minutes later the dock offers Snooze 10 min and Done.](assets/reminder.webp)
+
+| Type in the launcher | Result |
 | --- | --- |
-| **Classic** | Separate rounded backgrounds for apps, widgets, and controls |
-| **Floating Icons** | Larger icons directly on your wallpaper |
-| **Glass** | A single translucent surface behind the dock |
-| **Minimal** | Small, closely spaced icons without running indicators |
-| **Split** | Floating app icons with a background behind the widgets |
-| **Edge to edge** | A full-width bar along the bottom of the screen |
+| `5 km in miles` or `1250*18%` | See the answer and press <kbd>Enter</kbd> to copy it. |
+| `timer 10` | Start a ten-minute focus timer. |
+| `todo buy milk` | Add a task. Click the clock to see your list and calendar. |
+| `volume 40` or `brightness 70` | Set volume or adjust a laptop’s built-in display. |
+| `screenshot` | Capture an area or window with Windows Snipping Tool. |
 
-Choose **Edit dock** from the sliders menu to move the clock to one edge, keep your apps centered, or hide widgets you don't use. Select **Done** to finish or **Cancel** to undo the layout changes.
+The launcher also finds open windows, Windows settings and power commands. You can search in File Explorer or choose a web search. Change the search engine or turn it off in **Settings → General → Web search**.
+
+### Files and clipboard
+
+- **File shelf** — Drop up to 50 files or folders onto the dock. Choose **Copy all**, then paste them into another folder. Quitting clears the shelf and leaves the originals in place. Dragging items back out is not supported yet.
+- **Clipboard history** — Turn on **Settings → General → Remember what you copy**. Press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> to search copied text, links, pictures and files. Press <kbd>Enter</kbd> to paste or <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to copy.
+
+### Sound, power and widgets
+
+- Click the **volume** widget to adjust individual apps or switch audio outputs. The center pill shows which apps are using the microphone or camera.
+- Click the **battery** widget to adjust laptop brightness. Choose **Keep awake** from the sliders menu to prevent sleep.
+- Open **Settings → Widgets** to choose a city for weather forecasts or enable Windows notification previews. Both are off by default.
+
+<details>
+<summary>Privacy, weather and notification settings</summary>
+
+Clipboard history, weather and Windows notifications are off by default.
+
+| Feature | What happens to your data |
+| --- | --- |
+| Clipboard | History stays in memory. Only pinned text is saved, encrypted for your Windows account. FluxDock skips items marked private by the copying app. |
+| Tasks and reminders | Stored locally and encrypted for your Windows account. Missed reminders appear after waking or reopening FluxDock. The reminder sound can play during fullscreen games. |
+| Weather | Choose a city in **Settings → Widgets**. [Open-Meteo](https://open-meteo.com/) receives the city search, rounded coordinates for forecasts and your IP address. Forecasts normally refresh every 30 minutes while visible. |
+| Notifications | Enable them in Windows and **Settings → Widgets**. Previews stay in memory and are suppressed during games, fullscreen apps and Do not disturb. Delivery with real incoming notifications still needs testing. |
+
+Weather data by [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Place names by [GeoNames](https://www.geonames.org/).
+
+</details>
 
 ## Everyday controls
 
-| Action | How to do it |
+| You want to… | How to do it |
 | --- | --- |
-| Find a particular window | Hover over a running app and click its live preview. |
-| Keep an app on the dock | Right-click its icon and choose **Pin to dock**. Drag it into place. |
-| Cycle through an app's windows | Hold <kbd>Ctrl</kbd> and click its icon. |
-| Open another window | Hold <kbd>Shift</kbd> and click, or middle-click the icon. |
-| Check system activity | Click the CPU and memory widget to see the last minute of usage. |
-| Adjust volume | Scroll over the center pill. Click it for playback controls and a timer. |
-| Reveal an auto-hidden dock | Move the pointer to the bottom edge of the screen. |
+| Find one window among several | Hover over the app and click a live preview. <kbd>Ctrl</kbd> + click cycles through its windows. |
+| Open another window | Middle-click the app or hold <kbd>Shift</kbd> while clicking. |
+| Control playback or start a timer | Click the center pill. Scroll over it to change the volume. |
+| Check a CPU spike | Click the CPU and memory graph for the last minute of activity. |
+| Use the dock from the keyboard | Open the launcher, press <kbd>F6</kbd> and move with the arrow keys. |
+| Get the dock out of the way | Turn on **Settings → General → Hide automatically**. Move the pointer to the bottom edge to reveal it. |
 
-## New since 0.1.0
+## Make it yours
 
-These features are in the source code and will be in the next release. To use them today, [build from source](#build-from-source).
+Open the **sliders menu → Settings → Appearance**. Try **Glass** for a single translucent bar, **Classic** for separate groups or **Floating Icons** to let the wallpaper show through. Changes appear as you make them.
 
-- **Type what you want in the launcher.** Besides apps, it finds open windows, Windows settings pages and commands. It also works out sums and converts units.
+![FluxDock’s Appearance panel with Glass selected and all six presets visible](assets/dock-preview.png)
 
-  | Type | What you get |
-  | --- | --- |
-  | `1250*18%` | The answer. Press <kbd>Enter</kbd> to copy it |
-  | `5 km in miles` | The converted value |
-  | `timer 10`, `volume 40`, `brightness 70` | A ten-minute timer, or the volume or brightness you typed |
-  | `lock`, `sleep`, `restart` | The power command. Restarting and shutting down ask first |
-  | Anything else | A file search or a web search, only when you choose it |
-
-- **Clipboard history.** Press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> to search and paste texts, links, pictures and files you copied. It is off until you turn it on. The history stays in memory. Only texts you pin are saved, encrypted for your Windows account. Copies that password managers mark as private are skipped.
-- **Sound for each app.** Click the volume widget to set the volume of each app or choose where sound plays.
-- **Screen brightness.** Click the battery widget to change the brightness of a laptop's own screen. External monitors are not supported.
-- **Microphone and camera light.** The center pill shows which app is using them.
-- **Keep awake.** Stop the computer from going to sleep from the sliders menu or the launcher.
-- **Weather.** See the temperature on the dock, and click it for the next hours and days. It is off until you turn it on in **Settings → Widgets** and pick a city. Only the city you type and its rounded coordinates go to [Open-Meteo.com](https://open-meteo.com/), which sees your IP address, as any website does. FluxDock asks at most every 30 minutes, while the widget is on screen. Weather data by Open-Meteo.com ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Places come from [GeoNames](https://www.geonames.org/).
-- **Windows notifications.** See who wrote and the first line in the center pill, and click it to open the app. It is off until you turn it on in **Settings → Widgets**, and notifications must be on in Windows too. It stays quiet during games, fullscreen apps and Do not disturb. Notifications are kept in memory only, never saved or sent. This has not yet been tried with a real notification, because they are switched off on the development PC.
-- **To-dos and reminders.** Type `todo buy milk` or `remind me in 20 min to stretch` in the launcher, and see how the time was understood before you press <kbd>Enter</kbd>. A reminder that is due waits in the center pill until you choose **Done** or **Snooze 10 min**. Reminders you missed while the computer was off or asleep appear when it is back. Click the clock for the list and a calendar. They are saved on this computer only, encrypted for your Windows account. The sound of a reminder also plays during a fullscreen game, while the dock stays hidden.
-- **File shelf.** Drop files or folders on the dock to keep them at hand, then open, show, copy or remove them. The files themselves are never moved or changed. The shelf empties when FluxDock closes. Files cannot be dragged back out yet.
-- **Screenshots.** Type `screenshot` in the launcher to capture an area or a window with Windows' own Snipping Tool.
+Want the clock on the right and apps in the middle? Choose **Edit dock** from the sliders menu, drag the clock to the right edge and select **Done**. Choose **Cancel** to undo the rearrangement. For multiple monitors, choose **Settings → General → Display**.
 
 ## Restore the Windows taskbar
 
-Open the **sliders menu → Quit FluxDock**. If the dock is unresponsive, press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> to open Task Manager and end the main FluxDock app. A separate helper is designed to restore the taskbar if the app exits unexpectedly.
+Open the **sliders menu → Quit FluxDock**. If the dock stops responding, press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> and end the main FluxDock app in Task Manager. A [separate helper](src-tauri/src/taskbar.rs) is designed to restore the taskbar if FluxDock exits unexpectedly.
+
+To uninstall, quit FluxDock and go to **Windows Settings → Apps → Installed apps**.
 
 ## Build from source
 
-FluxDock uses React and TypeScript for the interface and Rust with Tauri for Windows integration. You'll need Node.js 22, stable Rust with the MSVC toolchain, Visual Studio C++ Build Tools, and WebView2.
+FluxDock uses [React and TypeScript](src) for the interface and [Rust and Tauri](src-tauri/src) for Windows integration. On Windows 11 x64, install Node.js 22, stable Rust with the MSVC toolchain, Visual Studio C++ Build Tools and WebView2.
 
-From the repository root, install dependencies and start the development app.
+From the repository root, run the following in PowerShell. The development app also hides the taskbar.
 
 ```powershell
 npm ci
 npm run tauri dev
 ```
 
-Quit the development app before building the Windows installer.
-
-```powershell
-npm run tauri build
-```
-
-The installer is written to `src-tauri/target/release/bundle/nsis/`.
+Quit FluxDock before running `npm run tauri build`. The installer goes to `src-tauri/target/release/bundle/nsis/`.
 
 <details>
 <summary>Run the tests</summary>
@@ -120,10 +143,27 @@ npm test
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-The Windows integration tests run separately. They read the desktop wallpaper, check wireless radios and nearby networks, toggle a temporary startup entry, briefly register test shortcuts, list the sound devices, change the brightness of a built-in screen by 1% and back, ask Open-Meteo.com for the weather in London, count your notifications, put a silent one of their own into the notification center for a moment (this one fails while notifications are off in Windows), drag a sample file on a hidden desktop, and test the clipboard in a separate Windows session space that leaves yours alone.
+The optional Windows integration tests interact with the desktop. They read the wallpaper, check nearby networks and radios, list audio devices, briefly register shortcuts and a startup entry, and change the built-in display brightness by 1% and back. They request London weather, count notifications and post a temporary silent notification. The notification test needs Windows notifications enabled. File dragging and clipboard checks use isolated Windows environments.
 
 ```powershell
 cargo test --manifest-path src-tauri/Cargo.toml -- --ignored
 ```
 
 </details>
+
+<details>
+<summary>Sign a Windows release</summary>
+
+Use a publicly trusted code-signing certificate in the current user's Windows certificate store with its private key accessible through the provider. Set `FLUXDOCK_SIGNING_THUMBPRINT` to the certificate thumbprint and `FLUXDOCK_TIMESTAMP_URL` to the provider's RFC 3161 timestamp URL.
+
+Run `npm run build:signed`. The [signing script](scripts/sign-windows.ps1) builds in `src-tauri/target/signed/`, verifies signatures and timestamps for the app and installer, and prints the installer path and SHA-256. It leaves the current download unchanged.
+
+Before publishing, put the signed installer in `download/`, run `npm run build:signed -- -VerifyOnly` and update the download link, signature status, size and SHA-256 above.
+
+</details>
+
+## License
+
+FluxDock is available under the [MIT License](LICENSE). Dependencies retain their [third-party licenses](THIRD-PARTY-NOTICES.txt).
+
+The demo uses FluxDock’s React components with sample apps, windows and media. The illustrated wallpapers and instrumental soundtrack were created for this tour.
