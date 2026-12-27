@@ -3,7 +3,7 @@
 //! `async` on a synchronous function moves it off the main thread.
 
 use std::{
-    sync::{atomic::Ordering, PoisonError},
+    sync::{atomic::Ordering, mpsc, PoisonError},
     thread,
 };
 
@@ -17,11 +17,12 @@ use crate::{
     dock::{refresh_surroundings, window, DockState, PreferenceSnapshot, Surroundings},
     events::{self, DisplayView},
     island::{Island, IslandView, MediaAction, TimerAction},
+    notifications::{self, Access, NoticesView, Notifications},
     platform::{
         actions::{self, PowerAction, SystemPage},
         awake, brightness, clipboard as board,
         hit_test::Region,
-        icon_worker, mixer, notify_area, power, startup,
+        icon_worker, mixer, notifications as native_notifications, notify_area, power, startup,
         thumbnails::{self, Preview, SourceSize},
         user,
         watcher::{Hotkey, Watcher},
@@ -86,14 +87,20 @@ pub fn set_dock_regions(
 
 /// Returns PNG bytes rather than JSON.
 #[tauri::command(async)]
-pub fn app_icon(state: State<DockState>, system: State<System>, id: String) -> Result<Response> {
+pub fn app_icon(
+    state: State<DockState>,
+    system: State<System>,
+    notifications: State<Notifications>,
+    id: String,
+) -> Result<Response> {
     if let Some(picture) = notify_area::picture(&id) {
         return Ok(Response::new(picture?));
     }
     let target = state
         .identity(&id)
         .or_else(|_| system.tray_app(&id))
-        .or_else(|_| system.mixer().app(&id))?
+        .or_else(|_| system.mixer().app(&id))
+        .or_else(|_| notifications.app(&id))?
         .target;
     Ok(Response::new(icon_worker::icon_png(&target)?))
 }
@@ -162,10 +169,13 @@ pub fn open_tray_app(
     id: String,
 ) -> Result<()> {
     let target = system.tray_app(&id)?.target;
-    let open = state.app(&id).ok();
-    match open.as_ref().and_then(|app| app.windows.first()) {
-        Some(window) => bring_forward(*watcher, window.handle),
-        None => launch(&id, target, false),
+    show_app(&state, &watcher, &id, target)
+}
+
+fn show_app(state: &DockState, watcher: &Watcher, id: &str, target: LaunchTarget) -> Result<()> {
+    match state.window_of(id) {
+        Some(handle) => bring_forward(*watcher, handle),
+        None => launch(id, target, false),
     }
 }
 
@@ -293,6 +303,9 @@ pub fn change_preferences(
     }
     if new.clipboard != old.clipboard {
         app.state::<Clipboard>().set_active(app, new.clipboard);
+    }
+    if new.island != old.island {
+        notifications::refresh(app);
     }
     if new.tray != old.tray {
         notify_area::set_active(new.tray);
@@ -631,6 +644,53 @@ pub fn remove_clip(app: AppHandle, clipboard: State<Clipboard>, id: u64) -> Resu
 #[tauri::command(async)]
 pub fn clear_clips(app: AppHandle, clipboard: State<Clipboard>) -> Result<()> {
     clipboard.clear(&app)
+}
+
+/// The latest few, while the user wants them.
+#[tauri::command(async)]
+pub fn notifications(notifications: State<Notifications>) -> NoticesView {
+    notifications.view()
+}
+
+/// Shows the application it came from. Windows does not let other programs open
+/// the message itself; one from no known application leads to Windows' own list.
+#[tauri::command(async)]
+pub fn open_notification(
+    app: AppHandle,
+    state: State<DockState>,
+    watcher: State<Watcher>,
+    notifications: State<Notifications>,
+    id: String,
+) -> Result<()> {
+    match notifications.sender(&id)? {
+        Some(sender) => show_app(&state, &watcher, &sender.id, sender.target)?,
+        None => actions::open_page(SystemPage::Notifications)?,
+    }
+    notifications.remove(&app, &id);
+    Ok(())
+}
+
+/// Only here; Windows keeps its own list.
+#[tauri::command(async)]
+pub fn clear_notifications(app: AppHandle, notifications: State<Notifications>) {
+    notifications.clear(&app);
+}
+
+/// Whether Windows lets the dock read notifications. `ask` lets Windows put the
+/// question to the user first, if it has one.
+#[tauri::command(async)]
+pub fn notification_access(app: AppHandle, ask: bool) -> Result<Access> {
+    if ask {
+        let (done, answer) = mpsc::channel();
+        // Windows wants this on the thread of a window.
+        app.run_on_main_thread(move || {
+            if let Err(error) = native_notifications::ask(done) {
+                log::warn!("Windows did not ask about notifications: {error}");
+            }
+        })?;
+        native_notifications::wait_for_answer(&answer)?;
+    }
+    native_notifications::access()
 }
 
 #[tauri::command(async)]

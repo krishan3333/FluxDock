@@ -14,6 +14,7 @@ import type {
   Media,
   Metrics,
   Network,
+  Notices,
   Place,
   PowerAction,
   PreferenceSnapshot,
@@ -104,6 +105,7 @@ interface DockEvents {
   "island:timer": FocusTimer;
   "island:in-use": InUse;
   "island:awake": boolean;
+  "island:notifications": Notices;
   /** Sent only when the charger or a warning level changes. */
   "island:battery": Battery;
   /** Output loudness from 0 to 1, while a visualiser asks for it. */

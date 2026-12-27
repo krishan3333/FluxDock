@@ -34,6 +34,8 @@ pub enum Error {
     Brightness,
     #[error("It is no longer in the clipboard history")]
     ClipGone,
+    #[error("That notification is no longer there")]
+    NoticeGone,
     #[error("That address cannot be opened")]
     Address,
 }

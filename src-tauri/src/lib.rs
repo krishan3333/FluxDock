@@ -6,6 +6,7 @@ mod commands;
 mod dock;
 mod events;
 mod island;
+mod notifications;
 mod platform;
 mod settings;
 mod system;
@@ -91,6 +92,10 @@ pub fn run() {
             commands::pin_clip,
             commands::remove_clip,
             commands::clear_clips,
+            commands::notifications,
+            commands::open_notification,
+            commands::clear_notifications,
+            commands::notification_access,
             commands::mixer,
             commands::set_app_volume,
             commands::set_app_muted,
@@ -133,6 +138,7 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     // Before the watcher, which reports the battery to it.
     island::start(app)?;
     system::start(app);
+    app.manage(notifications::Notifications::default());
     clipboard::start(app, app.state::<DockState>().preferences().clipboard)?;
 
     // Watching starts before the window exists so its first snapshot is ready

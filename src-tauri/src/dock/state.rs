@@ -278,6 +278,13 @@ impl DockState {
             .ok_or(Error::UnknownApp)
     }
 
+    /// A window of this application, in the dock or not.
+    pub fn window_of(&self, id: &str) -> Option<i64> {
+        let live = self.live();
+        let window = live.windows.iter().find(|window| window.app.id == id);
+        window.map(|window| window.window.handle)
+    }
+
     /// Guards against the UI naming a window the dock does not list.
     pub fn check_window(&self, handle: i64) -> Result<()> {
         let live = self.live();

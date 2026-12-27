@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { IslandState, MediaAction, TimerAction } from "../types/ipc";
+import type { IslandState, MediaAction, Notices, TimerAction } from "../types/ipc";
 
 /** Typed wrappers around the Dynamic Island's commands. */
 export const island = {
@@ -10,6 +10,11 @@ export const island = {
   setMuted: (muted: boolean) => invoke<void>("set_muted", { muted }),
   /** Keeps the computer and its screen on. */
   keepAwake: (on: boolean) => invoke<void>("keep_awake", { on }),
+  notices: () => invoke<Notices>("notifications"),
+  /** Shows the application it came from. */
+  openNotice: (id: string) => invoke<void>("open_notification", { id }),
+  /** Windows keeps its own list. */
+  clearNotices: () => invoke<void>("clear_notifications"),
   controlTimer: (action: TimerAction) => invoke<void>("control_timer", { action }),
 };
 

@@ -21,6 +21,7 @@ mod metrics;
 pub mod mixer;
 pub mod network;
 pub mod notice;
+pub mod notifications;
 pub mod notify_area;
 pub mod power;
 pub mod privacy;

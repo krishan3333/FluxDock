@@ -69,6 +69,8 @@ pub struct IslandPreferences {
     pub battery: bool,
     /// A program starts to use the microphone or the camera.
     pub in_use: bool,
+    /// Reads what other programs tell the user. Off until the user asks for it.
+    pub notifications: bool,
 }
 
 impl Default for IslandPreferences {
@@ -80,6 +82,7 @@ impl Default for IslandPreferences {
             microphone: true,
             battery: true,
             in_use: true,
+            notifications: false,
         }
     }
 }
@@ -346,6 +349,7 @@ mod tests {
         assert_eq!(read.accent_color, "#a78bfa");
         assert_eq!(read.widgets, [Widget::Clock, Widget::Cpu]);
         assert!(!read.island.media && read.island.volume);
+        assert!(!read.island.notifications);
     }
 
     #[test]

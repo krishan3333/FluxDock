@@ -8,6 +8,7 @@ use crate::{
     clipboard::ClipView,
     dock::{DockState, PreferenceSnapshot, Surroundings},
     island::{Battery, InUse, MediaView, TimerView, Volume},
+    notifications::NoticesView,
     platform::{screen, user},
     system::{Metrics, Network},
 };
@@ -161,6 +162,10 @@ pub fn media(app: &AppHandle, media: Option<MediaView>) {
 
 pub fn battery(app: &AppHandle, battery: Battery) {
     emit(app, "island:battery", battery);
+}
+
+pub fn notifications(app: &AppHandle, notices: &NoticesView) {
+    emit(app, "island:notifications", notices);
 }
 
 pub fn timer(app: &AppHandle, timer: TimerView) {
