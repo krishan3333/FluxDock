@@ -4,6 +4,10 @@ import type { Action, Row } from "../utils/palette";
 import { useDockStore } from "./dockStore";
 import { useIslandStore } from "./islandStore";
 import { closeLauncher, openLauncher, useLauncherStore } from "./launcherStore";
+import { openShelf } from "./shelfStore";
+
+/** By then the launcher has faded away. */
+const OUT_OF_SIGHT = 300;
 
 /** What the user can do by themselves when it did not work. */
 const PROBLEMS: Partial<Record<Action["kind"], string>> = {
@@ -11,6 +15,7 @@ const PROBLEMS: Partial<Record<Action["kind"], string>> = {
   window: "That window could not be opened",
   power: "Windows did not allow that",
   place: "That could not be opened",
+  screenshot: "The Snipping Tool could not be opened",
   brightness: "The brightness of this screen cannot be changed",
 };
 
@@ -21,6 +26,13 @@ export async function runRow({ action, title }: Row): Promise<void> {
     switch (action.kind) {
       case "clipboard":
         return openLauncher("clipboard");
+      case "shelf":
+        return openShelf();
+      // Out of the picture first.
+      case "screenshot":
+        closeLauncher(false);
+        await new Promise((resolve) => setTimeout(resolve, OUT_OF_SIGHT));
+        return await dock.screenshot(action.what);
       case "copy":
         await dock.copyText(action.text);
         return closeLauncher();
@@ -65,6 +77,8 @@ export async function runRow({ action, title }: Row): Promise<void> {
     }
   } catch (error) {
     console.error("Launcher command failed", title, error);
+    // It has closed already, and would not be seen saying why.
+    if (action.kind === "screenshot") openLauncher();
     useLauncherStore.setState({ problem: PROBLEMS[action.kind] ?? "That did not work" });
   }
 }

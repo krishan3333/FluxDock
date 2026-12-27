@@ -59,6 +59,15 @@ describe("the launcher's search", () => {
     expect(rows("awake", { awake: true })[0]?.title).toBe("Stop keeping awake");
   });
 
+  it("finds the shelf and the screenshots", () => {
+    expect(rows("shelf")[0]?.action).toEqual({ kind: "shelf" });
+    expect(rows("screenshot").slice(0, 2).map(({ action }) => action)).toEqual([
+      { kind: "screenshot", what: "area" },
+      { kind: "screenshot", what: "window" },
+    ]);
+    expect(rows("snip")[0]).toMatchObject({ title: "Screenshot", hint: "Open" });
+  });
+
   it("asks before it restarts or shuts down", () => {
     for (const query of ["reboot", "restart", "shut down", "power off"]) {
       expect(rows(query)[0], query).toMatchObject({ confirm: true });

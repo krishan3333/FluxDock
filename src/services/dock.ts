@@ -19,6 +19,8 @@ import type {
   PreferenceSnapshot,
   Preview,
   Region,
+  Screenshot,
+  ShelfItem,
   Size,
   Surroundings,
   SystemPage,
@@ -60,6 +62,8 @@ export const dock = {
   power: (action: PowerAction) => invoke<void>("power", { action }),
   /** Searches somewhere, or opens a site. */
   openPlace: (place: Place, text: string) => invoke<void>("open_place", { place, text }),
+  /** Opens Windows' own Snipping Tool. */
+  screenshot: (kind: Screenshot) => invoke<void>("screenshot", { kind }),
   copyText: (text: string) => invoke<void>("copy_text", { text }),
   restart: () => invoke<void>("restart_app"),
   quit: () => invoke<void>("quit_app"),
@@ -78,10 +82,15 @@ interface DockEvents {
   "dock:pressed-outside": null;
   "dock:visibility": boolean;
   "dock:displays": Display[];
-  /** Something from another program is dragged over the dock. Physical pixels. */
-  "tauri://drag-over": { position: { x: number; y: number } };
-  "tauri://drag-leave": null;
-  "tauri://drag-drop": unknown;
+  /** Another program holds files over the dock. Physical pixels. */
+  "dock:files-over": { x: number; y: number };
+  /** They were dropped or went elsewhere. */
+  "dock:files-left": null;
+  "shelf:items": ShelfItem[];
+  /** So many of the files that were just dropped did not fit. */
+  "shelf:full": number;
+  /** The other program did not say which files it had. */
+  "shelf:unread": null;
   /** The settings window asks to rearrange the dock. */
   "dock:edit": null;
   /** The global shortcut was pressed. */

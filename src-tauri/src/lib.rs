@@ -8,6 +8,7 @@ mod events;
 mod island;
 mod platform;
 mod settings;
+mod shelf;
 mod system;
 mod taskbar;
 mod tray;
@@ -91,6 +92,12 @@ pub fn run() {
             commands::pin_clip,
             commands::remove_clip,
             commands::clear_clips,
+            commands::shelf,
+            commands::open_shelved,
+            commands::show_shelved,
+            commands::copy_shelved,
+            commands::remove_shelved,
+            commands::screenshot,
             commands::mixer,
             commands::set_app_volume,
             commands::set_app_muted,
@@ -133,6 +140,7 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     // Before the watcher, which reports the battery to it.
     island::start(app)?;
     system::start(app);
+    app.manage(shelf::Shelf::default());
     clipboard::start(app, app.state::<DockState>().preferences().clipboard)?;
 
     // Watching starts before the window exists so its first snapshot is ready
@@ -204,6 +212,7 @@ fn on_shell_event(app: &AppHandle, event: ShellEvent) {
         }
         ShellEvent::Near(near) => events::near(app, near),
         ShellEvent::PressedOutside => events::pressed_outside(app),
+        ShellEvent::DragEnded => events::files_left(app),
         ShellEvent::Battery(battery) => {
             events::battery_level(app, battery);
             island::with(app, |island| island.set_battery(app, battery));

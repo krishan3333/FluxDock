@@ -18,7 +18,7 @@ use crate::{
     events::{self, DisplayView},
     island::{Island, IslandView, MediaAction, TimerAction},
     platform::{
-        actions::{self, PowerAction, SystemPage},
+        actions::{self, PowerAction, Screenshot, SystemPage},
         awake, brightness, clipboard as board,
         hit_test::Region,
         icon_worker, mixer, notify_area, power, startup,
@@ -28,6 +28,7 @@ use crate::{
         wifi,
     },
     settings::{self, DockPreferences},
+    shelf::{ItemView, Shelf},
     system::{
         self, BatteryDetails, MixerView, RadioName, Radios, System, SystemView, TrayApp, TrayClick,
         WifiNetwork,
@@ -86,7 +87,17 @@ pub fn set_dock_regions(
 
 /// Returns PNG bytes rather than JSON.
 #[tauri::command(async)]
-pub fn app_icon(state: State<DockState>, system: State<System>, id: String) -> Result<Response> {
+pub fn app_icon(
+    state: State<DockState>,
+    system: State<System>,
+    app: AppHandle,
+    shelf: State<Shelf>,
+    id: String,
+) -> Result<Response> {
+    if let Some(id) = id.strip_prefix("shelf:").and_then(|id| id.parse().ok()) {
+        let file = LaunchTarget::Executable(shelf.existing(&app, id)?);
+        return Ok(Response::new(icon_worker::icon_png(&file)?));
+    }
     if let Some(picture) = notify_area::picture(&id) {
         return Ok(Response::new(picture?));
     }
@@ -631,6 +642,40 @@ pub fn remove_clip(app: AppHandle, clipboard: State<Clipboard>, id: u64) -> Resu
 #[tauri::command(async)]
 pub fn clear_clips(app: AppHandle, clipboard: State<Clipboard>) -> Result<()> {
     clipboard.clear(&app)
+}
+
+/// Looks whether the files are still there. Every change is an event as well.
+#[tauri::command(async)]
+pub fn shelf(app: AppHandle, shelf: State<Shelf>) -> Vec<ItemView> {
+    shelf.refresh(&app)
+}
+
+/// Opens a file or folder on the shelf as a double-click in File Explorer would.
+#[tauri::command(async)]
+pub fn open_shelved(app: AppHandle, shelf: State<Shelf>, id: u64) -> Result<()> {
+    actions::open_item(&shelf.existing(&app, id)?)
+}
+
+#[tauri::command(async)]
+pub fn show_shelved(app: AppHandle, shelf: State<Shelf>, id: u64) -> Result<()> {
+    actions::show_in_folder(&shelf.existing(&app, id)?)
+}
+
+/// Copies one, or all without an `id`. Returns how many were missing.
+#[tauri::command(async)]
+pub fn copy_shelved(app: AppHandle, shelf: State<Shelf>, id: Option<u64>) -> Result<usize> {
+    shelf.copy(&app, id)
+}
+
+/// Forgets one, or all without an `id`. The files themselves are left alone.
+#[tauri::command(async)]
+pub fn remove_shelved(app: AppHandle, shelf: State<Shelf>, id: Option<u64>) {
+    shelf.remove(&app, id);
+}
+
+#[tauri::command(async)]
+pub fn screenshot(kind: Screenshot) -> Result<()> {
+    actions::screenshot(kind)
 }
 
 #[tauri::command(async)]

@@ -1,7 +1,7 @@
 //! Decides which pixels of the mostly transparent dock window are solid.
 
 use std::sync::{
-    atomic::{AtomicI64, Ordering},
+    atomic::{AtomicBool, AtomicI64, Ordering},
     Mutex, PoisonError,
 };
 
@@ -40,6 +40,8 @@ pub struct HitRegions {
     regions: Mutex<Vec<Region>>,
     /// Where the pointer keeps an auto-hiding dock out, or brings it back.
     near: Mutex<Option<Region>>,
+    /// Something is dragged over the window, by another program as a rule.
+    receiving: AtomicBool,
 }
 
 impl HitRegions {
@@ -54,6 +56,15 @@ impl HitRegions {
     pub fn set(&self, regions: Vec<Region>, near: Option<Region>) {
         *self.regions.lock().unwrap_or_else(PoisonError::into_inner) = regions;
         *self.near.lock().unwrap_or_else(PoisonError::into_inner) = near;
+    }
+
+    /// Returns what it was before.
+    pub fn set_receiving(&self, receiving: bool) -> bool {
+        self.receiving.swap(receiving, Ordering::Relaxed)
+    }
+
+    pub fn is_receiving(&self) -> bool {
+        self.receiving.load(Ordering::Relaxed)
     }
 
     pub fn is_near(&self, x: f32, y: f32) -> bool {

@@ -34,6 +34,12 @@ pub enum Error {
     Brightness,
     #[error("It is no longer in the clipboard history")]
     ClipGone,
+    #[error("It is no longer on the shelf")]
+    NotOnShelf,
+    #[error("It is no longer there. It may have been moved or deleted")]
+    FileGone,
+    #[error("Its drive or network does not answer")]
+    DriveSilent,
     #[error("That address cannot be opened")]
     Address,
 }

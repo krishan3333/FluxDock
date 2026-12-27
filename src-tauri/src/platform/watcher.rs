@@ -29,7 +29,7 @@ use windows::{
                 GetRawInputData,
                 KeyboardAndMouse::{
                     GetAsyncKeyState, RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS,
-                    MOD_NOREPEAT, VK_LBUTTON,
+                    MOD_NOREPEAT, VIRTUAL_KEY, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
                 },
                 RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER,
                 RIDEV_INPUTSINK, RIDEV_REMOVE, RID_INPUT,
@@ -177,6 +177,8 @@ pub enum ShellEvent {
     PointerEntered,
     PointerLeft,
     PressedOutside,
+    /// Something that was dragged over the dock is no longer held.
+    DragEnded,
     /// The pointer came close to an auto-hiding dock, or went away again.
     Near(bool),
     /// A fullscreen application came to the front or left it.
@@ -683,7 +685,17 @@ impl Context {
         let pointer = self.pointer_in_dock_window();
         let inside = pointer.is_some_and(|(x, y)| self.regions.contains(x, y));
         let near = pointer.is_some_and(|(x, y)| self.regions.is_near(x, y));
-        let dragging = || unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } < 0;
+        let pressed = |key: VIRTUAL_KEY| unsafe { GetAsyncKeyState(key.0 as i32) } < 0;
+        let dragging = || pressed(VK_LBUTTON);
+        // A program that ends while it drags something never says goodbye.
+        if self.regions.is_receiving()
+            && ![VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
+                .into_iter()
+                .any(pressed)
+            && self.regions.set_receiving(false)
+        {
+            (self.handler)(ShellEvent::DragEnded);
+        }
         // Selecting text down to the edge should not bring the dock up, nor
         // should dragging an icon away from the dock hide it.
         if near != self.near.get() && !dragging() {
@@ -693,8 +705,9 @@ impl Context {
         if inside == self.inside.get() {
             return;
         }
-        // Dragging an icon may briefly leave the dock; let the drag finish.
-        if !inside && dragging() {
+        // Dragging an icon may briefly leave the dock; let the drag finish. Files
+        // from elsewhere may be on their way to a window behind the dock's.
+        if !inside && dragging() && !self.regions.is_receiving() {
             return;
         }
         self.inside.set(inside);
@@ -861,6 +874,28 @@ mod shortcut_tests {
             UnregisterHotKey(Some(window), 1).unwrap();
             windows::Win32::UI::WindowsAndMessaging::DestroyWindow(window).unwrap();
         }
+    }
+
+    #[test]
+    #[ignore = "Windows integration: fails while a mouse button is held"]
+    fn notices_that_a_drag_ended_without_a_word() {
+        use std::{cell::RefCell, rc::Rc};
+        let regions = Arc::<HitRegions>::default();
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let heard = events.clone();
+        let handler = Box::new(move |event| heard.borrow_mut().push(event));
+        let window = start(regions.clone(), handler).unwrap();
+        let ended = || {
+            unsafe { SendMessageW(window, CHECK_POINTER, None, None) };
+            let ended = |event: &ShellEvent| matches!(event, ShellEvent::DragEnded);
+            events.borrow().iter().filter(|&event| ended(event)).count()
+        };
+        assert_eq!(ended(), 0);
+        regions.set_receiving(true);
+        assert_eq!(ended(), 1);
+        assert!(!regions.is_receiving());
+        assert_eq!(ended(), 1);
+        unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(window) }.unwrap();
     }
 
     #[test]

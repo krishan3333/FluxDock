@@ -9,6 +9,7 @@ use crate::{
     dock::{DockState, PreferenceSnapshot, Surroundings},
     island::{Battery, InUse, MediaView, TimerView, Volume},
     platform::{screen, user},
+    shelf::ItemView,
     system::{Metrics, Network},
 };
 
@@ -71,6 +72,36 @@ pub fn toggle_clipboard(app: &AppHandle) {
 
 pub fn clips(app: &AppHandle, clips: &[ClipView]) {
     emit(app, "clipboard:clips", clips);
+}
+
+pub fn shelf(app: &AppHandle, items: &[ItemView]) {
+    emit(app, "shelf:items", items);
+}
+
+/// So many of the files that were just dropped did not fit.
+pub fn shelf_full(app: &AppHandle, left_out: usize) {
+    emit(app, "shelf:full", left_out);
+}
+
+/// The other program did not say which files it had.
+pub fn shelf_unread(app: &AppHandle) {
+    emit(app, "shelf:unread", ());
+}
+
+#[derive(Clone, Serialize)]
+struct Point {
+    x: f32,
+    y: f32,
+}
+
+/// Another program holds files over the dock, here in physical pixels.
+pub fn files_over(app: &AppHandle, x: f32, y: f32) {
+    emit(app, "dock:files-over", Point { x, y });
+}
+
+/// They were dropped or went elsewhere.
+pub fn files_left(app: &AppHandle) {
+    emit(app, "dock:files-left", ());
 }
 
 pub fn in_use(app: &AppHandle, in_use: &InUse) {

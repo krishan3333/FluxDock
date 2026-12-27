@@ -11,6 +11,7 @@ import { BrightnessRow } from "./BrightnessRow";
 import { Bar, Card, CardLinks } from "./Card";
 import { ClockCard } from "./ClockCard";
 import { NetworkCard } from "./NetworkCard";
+import { ShelfCard } from "./ShelfCard";
 import { TrayCard } from "./TrayCard";
 import { VolumeCard } from "./VolumeCard";
 
@@ -21,6 +22,7 @@ const CARDS: Record<CardKind, { label: string; Content: () => React.ReactNode }>
   battery: { label: "Battery", Content: BatteryCard },
   clock: { label: "Calendar", Content: ClockCard },
   tray: { label: "App tray", Content: TrayCard },
+  shelf: { label: "File shelf", Content: ShelfCard },
 };
 
 interface WidgetCardProps {

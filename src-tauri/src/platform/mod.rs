@@ -10,6 +10,7 @@ pub mod backdrop;
 pub mod brightness;
 pub mod clipboard;
 mod com;
+pub mod drop_target;
 mod enumerate;
 mod fullscreen;
 pub mod hit_test;

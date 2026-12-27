@@ -5,6 +5,7 @@ import {
   Coffee,
   FolderSearch,
   Globe,
+  Inbox,
   Lock,
   type LucideIcon,
   MonitorDown,
@@ -12,6 +13,7 @@ import {
   Move,
   Power,
   RotateCw,
+  Scissors,
   Settings,
   Settings2,
   Sun,
@@ -48,6 +50,10 @@ function iconOf(action: Action): LucideIcon {
       return action.place === "files" ? FolderSearch : Globe;
     case "clipboard":
       return ClipboardList;
+    case "shelf":
+      return Inbox;
+    case "screenshot":
+      return Scissors;
     case "showDesktop":
       return MonitorDown;
     case "editDock":
