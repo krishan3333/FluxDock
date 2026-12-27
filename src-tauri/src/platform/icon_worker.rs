@@ -64,6 +64,9 @@ fn ask(target: &LaunchTarget) -> Result<Answer> {
         let mut slot = lock(&SLOT);
         slot.next += 1;
         let id = slot.next;
+        // Fails for names that are not proper Unicode.
+        let mut line = serde_json::to_vec(&(id, target))?;
+        line.push(b'\n');
         if slot.worker.is_none() {
             slot.worker = Some(start()?);
         }
@@ -71,8 +74,6 @@ fn ask(target: &LaunchTarget) -> Result<Answer> {
         worker.last_used = Instant::now();
         lock(&worker.waiting).insert(id, sender);
         let waiting = worker.waiting.clone();
-        let mut line = serde_json::to_vec(&(id, target))?;
-        line.push(b'\n');
         if let Err(error) = worker.input.write_all(&line) {
             slot.worker = None;
             return Err(error.into());

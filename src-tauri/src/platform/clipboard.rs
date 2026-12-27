@@ -27,7 +27,7 @@ use windows::{
             },
             LibraryLoader::GetModuleHandleW,
             Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE},
-            Ole::{CF_DIB, CF_HDROP, CF_UNICODETEXT, CLIPBOARD_FORMAT},
+            Ole::{CF_DIB, CF_HDROP, CF_UNICODETEXT, CLIPBOARD_FORMAT, DROPEFFECT_COPY},
         },
         UI::{
             Shell::{DragQueryFileW, DROPFILES, HDROP},
@@ -67,6 +67,8 @@ const MAY_REMEMBER: PCWSTR = w!("CanIncludeInClipboardHistory");
 const OURS: PCWSTR = w!("FluxDock Clip");
 /// Used by browsers and picture editors. It keeps transparency.
 const PNG: PCWSTR = w!("PNG");
+/// Says whether pasting files copies or moves them.
+const PASTE_EFFECT: PCWSTR = w!("Preferred DropEffect");
 
 fn format(name: PCWSTR) -> u32 {
     unsafe { RegisterClipboardFormatW(name) }
@@ -213,8 +215,11 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf16_lossy(&units)
 }
 
-fn files(drop: HDROP) -> Vec<PathBuf> {
+pub(super) fn files(drop: HDROP) -> Vec<PathBuf> {
     use std::os::windows::ffi::OsStringExt;
+    if let Some(files) = wide_files(HGLOBAL(drop.0)) {
+        return files;
+    }
     unsafe {
         let count = DragQueryFileW(drop, u32::MAX, None);
         (0..count)
@@ -225,6 +230,39 @@ fn files(drop: HDROP) -> Vec<PathBuf> {
                 std::ffi::OsString::from_wide(&path[..copied]).into()
             })
             .collect()
+    }
+}
+
+/// Reads all paths in one go. Windows starts over for each one it is asked for,
+/// which takes many seconds for thousands of files. `None` if they are not in
+/// Unicode, which only very old programs do.
+fn wide_files(memory: HGLOBAL) -> Option<Vec<PathBuf>> {
+    use std::os::windows::ffi::OsStringExt;
+    unsafe {
+        let size = GlobalSize(memory);
+        let data = GlobalLock(memory).cast::<u8>();
+        if data.is_null() {
+            return None;
+        }
+        let bytes = slice::from_raw_parts(data, size);
+        let paths = bytes
+            .get(..size_of::<DROPFILES>())
+            .map(|head| head.as_ptr().cast::<DROPFILES>().read_unaligned())
+            .filter(|head| head.fWide.as_bool())
+            .and_then(|head| bytes.get(head.pFiles as usize..))
+            .map(|list| {
+                let units: Vec<u16> = list
+                    .chunks_exact(2)
+                    .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                    .collect();
+                units
+                    .split(|&unit| unit == 0)
+                    .take_while(|path| !path.is_empty())
+                    .map(|path| std::ffi::OsString::from_wide(path).into())
+                    .collect()
+            });
+        let _ = GlobalUnlock(memory);
+        paths
     }
 }
 
@@ -430,7 +468,13 @@ pub fn write(content: &Content) -> Result<()> {
                 units.flat_map(u16::to_le_bytes).collect(),
             )]
         }
-        Content::Files(paths) => vec![(standard(CF_HDROP), drop_list(paths))],
+        Content::Files(paths) => vec![
+            (standard(CF_HDROP), drop_list(paths)),
+            (
+                format(PASTE_EFFECT),
+                DROPEFFECT_COPY.0.to_le_bytes().to_vec(),
+            ),
+        ],
         Content::Image(picture) => {
             let mut data = vec![(format(PNG), picture.png.to_vec())];
             if let Some(bitmap) = Bitmap::from_png(&picture.png) {
@@ -728,6 +772,9 @@ mod tests {
             write(&picture).unwrap();
             nothing();
             assert!(has(format(PNG)) && has(standard(CF_DIB)));
+            write(&Content::Files(vec!["C:\\b".into()])).unwrap();
+            nothing();
+            assert!(has(standard(CF_HDROP)) && has(format(PASTE_EFFECT)));
             write(&Content::Text("ours".into())).unwrap();
             nothing();
             let owner = Owner::new().unwrap();
@@ -743,6 +790,47 @@ mod tests {
         })
         .join()
         .unwrap();
+    }
+
+    fn dropped(list: &[u8]) -> Vec<PathBuf> {
+        unsafe {
+            let memory = GlobalAlloc(GMEM_MOVEABLE, list.len()).unwrap();
+            let data = GlobalLock(memory).cast::<u8>();
+            data.copy_from_nonoverlapping(list.as_ptr(), list.len());
+            let _ = GlobalUnlock(memory);
+            let files = files(HDROP(memory.0));
+            let _ = GlobalFree(Some(memory));
+            files
+        }
+    }
+
+    #[test]
+    fn reads_any_number_of_paths_with_any_names() {
+        use std::os::windows::ffi::OsStringExt;
+        let half = std::ffi::OsString::from_wide(&[0x43, 0x3a, 0x5c, 0xd800, 0x41]);
+        let odd = vec![
+            "C:\\a, b & 100% (é) 'x' ^;=!\\📁 .txt".into(),
+            PathBuf::from(half),
+            format!("C:\\{}", "long\\".repeat(500)).into(),
+        ];
+        assert_eq!(dropped(&drop_list(&odd)), odd);
+        assert!(dropped(&drop_list(&[])).is_empty());
+        // Cut off, and without anything after the header.
+        let list = drop_list(&["C:\\ab".into()]);
+        assert_eq!(dropped(&list[..list.len() - 6]), [PathBuf::from("C:\\a")]);
+        assert!(dropped(&list[..size_of::<DROPFILES>()]).is_empty());
+
+        let mut old = list[..size_of::<DROPFILES>()].to_vec();
+        old[size_of::<DROPFILES>() - 4..].fill(0);
+        old.extend(b"C:\\old\0C:\\b\0\0");
+        assert_eq!(dropped(&old), ["C:\\old", "C:\\b"].map(PathBuf::from));
+
+        let many: Vec<PathBuf> = (0..50_000)
+            .map(|n| format!("C:\\Users\\me\\Pictures\\Holidays\\Picture {n}.jpg").into())
+            .collect();
+        let started = std::time::Instant::now();
+        assert!(dropped(&drop_list(&many)) == many);
+        assert!(started.elapsed() < Duration::from_secs(3));
     }
 
     #[test]

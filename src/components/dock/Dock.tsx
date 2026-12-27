@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useDockStore } from "../../stores/dockStore";
 import { useDockKeys } from "../../hooks/useDockKeys";
@@ -11,6 +11,7 @@ import { useShownPieces } from "../../hooks/useShownPieces";
 import { useIslandStore } from "../../stores/islandStore";
 import { closeLauncher, useLauncherStore } from "../../stores/launcherStore";
 import { usePreviewStore } from "../../stores/previewStore";
+import { useShelfShown } from "../../stores/shelfStore";
 import { refreshRegions } from "../../services/regions";
 import { system } from "../../services/system";
 import type { Piece } from "../../types/ipc";
@@ -26,6 +27,7 @@ import { Launcher } from "../launcher/Launcher";
 import { LauncherCapsule } from "../launcher/LauncherCapsule";
 import { WindowPreviews } from "../previews/WindowPreviews";
 import { PerformanceCapsule, performanceWidth } from "../widgets/PerformanceCapsule";
+import { SHELF_WIDTH, ShelfCapsule } from "../widgets/ShelfCapsule";
 import { SystemCapsule, systemWidth } from "../widgets/SystemCapsule";
 import { TRAY_WIDTH, TrayCapsule } from "../widgets/TrayCapsule";
 import { DockMenu } from "./DockMenu";
@@ -101,6 +103,7 @@ export function Dock() {
     const of = (zone: Zone) => blocksOf(places[zone].filter(isHere));
     return { left: of("left"), center: of("center"), right: of("right") };
   }, [places, isShown, hasIsland]);
+  const shelf = useShelfShown();
   const spread = blocks.left.length > 0 || blocks.right.length > 0;
   // Load readings are the first to make room for icons.
   const groups = ZONES.flatMap((zone) => blocks[zone]).filter(isGroup);
@@ -108,7 +111,8 @@ export function Dock() {
   const taken =
     (hasIsland ? island.width : 0) +
     (launcherButton ? shape.height : 0) +
-    (tray ? TRAY_WIDTH + GAP : 0);
+    (tray ? TRAY_WIDTH + GAP : 0) +
+    (shelf ? SHELF_WIDTH + GAP : 0);
   const { shown, slot } = fitCapsules(
     apps.length,
     viewport - taken,
@@ -151,7 +155,12 @@ export function Dock() {
       case "tray":
         return <TrayCapsule key="tray" />;
       case "controls":
-        return <ControlCapsule key="controls" />;
+        return (
+          <Fragment key="controls">
+            {shelf && <ShelfCapsule />}
+            <ControlCapsule />
+          </Fragment>
+        );
       case "apps":
         return apps.length > 0 && <AppCapsule key="apps" apps={apps} slot={slot} />;
     }

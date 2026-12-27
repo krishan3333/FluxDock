@@ -1,6 +1,7 @@
 [package]
 name = "fluxdock"
-version = "0.1.0"
+license = "MIT"
+version = "0.2.0"
 description = "A lightweight floating dock for Windows 11"
 edition = "2021"
 rust-version = "1.85"

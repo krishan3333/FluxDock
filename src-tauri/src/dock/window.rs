@@ -22,6 +22,7 @@ use crate::{
         watcher::Watcher,
         webview::{self, Failure},
     },
+    shelf,
     utils::Result,
 };
 
@@ -97,7 +98,12 @@ pub fn create(app: &AppHandle) -> Result<()> {
         LAST_FAILURE.set(Some(Instant::now()));
     }
     let handle = app.clone();
+    let dock = window.hwnd()?.0 as isize as i64;
     window.with_webview(move |webview| {
+        // Now that the page's own windows exist, which would take them otherwise.
+        if let Err(error) = shelf::accept_files(&handle, dock) {
+            log::error!("Files cannot be dropped on the dock: {error}");
+        }
         let report = move |failure| recover(&handle, failure);
         if let Err(error) = webview::on_failure(&webview, report) {
             log::warn!("Crashes of the page will go unnoticed: {error}");

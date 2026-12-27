@@ -1,4 +1,4 @@
-import type { DockApp, LauncherApp, Place, PowerAction, SystemPage, WebPlace, When } from "../types/ipc";
+import type { DockApp, LauncherApp, Place, PowerAction, Screenshot, SystemPage, WebPlace, When } from "../types/ipc";
 import { calculate, formatNumber, tidy } from "./calculate";
 import { convert } from "./convert";
 import { score, search } from "./fuzzy";
@@ -21,6 +21,8 @@ export type Action =
   | { kind: "todoList" }
   /** Only says why something cannot be done. */
   | { kind: "explain"; text: string }
+  | { kind: "shelf" }
+  | { kind: "screenshot"; what: Screenshot }
   | { kind: "showDesktop" }
   | { kind: "editDock" }
   | { kind: "settings" };
@@ -82,6 +84,9 @@ const page = (name: string, page: SystemPage, also?: string): Command => ({
 const COMMANDS: readonly Command[] = [
   { name: "Clipboard history", also: "paste copied", action: { kind: "clipboard" } },
   { name: "To-do list", also: "todo list tasks reminders calendar", action: { kind: "todoList" } },
+  { name: "File shelf", also: "shelf dropped files", action: { kind: "shelf" } },
+  { name: "Screenshot", also: "snip screen capture snipping tool print screen", hint: "Snipping Tool", action: { kind: "screenshot", what: "area" } },
+  { name: "Screenshot of a window", also: "snip window capture snipping tool", hint: "Snipping Tool", action: { kind: "screenshot", what: "window" } },
   { name: "Lock", also: "lock screen", action: { kind: "power", action: "lock" } },
   { name: "Sleep", also: "suspend standby", action: { kind: "power", action: "sleep" } },
   { name: "Restart the computer", also: "reboot", action: { kind: "power", action: "restart" }, confirm: true },

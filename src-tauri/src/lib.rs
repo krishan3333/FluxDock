@@ -9,6 +9,7 @@ mod island;
 mod notifications;
 mod platform;
 mod settings;
+mod shelf;
 mod system;
 mod taskbar;
 mod todos;
@@ -103,6 +104,12 @@ pub fn run() {
             commands::open_notification,
             commands::clear_notifications,
             commands::notification_access,
+            commands::shelf,
+            commands::open_shelved,
+            commands::show_shelved,
+            commands::copy_shelved,
+            commands::remove_shelved,
+            commands::screenshot,
             commands::mixer,
             commands::set_app_volume,
             commands::set_app_muted,
@@ -147,6 +154,7 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     weather::start(app); // Before the network, which reports to it.
     system::start(app);
     app.manage(notifications::Notifications::default());
+    app.manage(shelf::Shelf::default());
     clipboard::start(app, app.state::<DockState>().preferences().clipboard)?;
     todos::start(app)?;
 
@@ -219,6 +227,7 @@ fn on_shell_event(app: &AppHandle, event: ShellEvent) {
         }
         ShellEvent::Near(near) => events::near(app, near),
         ShellEvent::PressedOutside => events::pressed_outside(app),
+        ShellEvent::DragEnded => events::files_left(app),
         ShellEvent::Battery(battery) => {
             events::battery_level(app, battery);
             island::with(app, |island| island.set_battery(app, battery));

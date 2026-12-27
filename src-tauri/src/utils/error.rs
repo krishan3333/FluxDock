@@ -38,6 +38,12 @@ pub enum Error {
     NoticeGone,
     #[error("{0}")]
     Todo(&'static str),
+    #[error("It is no longer on the shelf")]
+    NotOnShelf,
+    #[error("It is no longer there. It may have been moved or deleted")]
+    FileGone,
+    #[error("Its drive or network does not answer")]
+    DriveSilent,
     #[error("That address cannot be opened")]
     Address,
     #[error("The weather service could not be reached")]
