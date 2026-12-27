@@ -2,10 +2,10 @@ import { create } from "zustand";
 import { on } from "../services/dock";
 import { island } from "../services/island";
 import { useDockStore } from "./dockStore";
-import type { Battery, FocusTimer, Media, MediaAction, TimerAction, Volume } from "../types/ipc";
-import type { Glance } from "../utils/island";
+import type { Battery, FocusTimer, InUse, Media, MediaAction, TimerAction, Volume } from "../types/ipc";
+import { type Glance, newlyInUse } from "../utils/island";
 
-const GLANCE_MS: Record<Glance, number> = { volume: 1800, microphone: 2200, battery: 4500 };
+const GLANCE_MS: Record<Glance, number> = { volume: 1800, inUse: 4000, microphone: 2200, battery: 4500 };
 /** How long news stays after the pointer leaves it. */
 const RELEASE_MS = 900;
 /** How long a paused song stays before the island comes to rest. */
@@ -17,6 +17,9 @@ interface IslandStore {
   volume: Volume | null;
   microphoneMuted: boolean | null;
   battery: Battery | null;
+  inUse: InUse;
+  /** The computer is kept from sleeping. */
+  awake: boolean;
   media: Media | null;
   /** `performance.now()` when `media` was correct. */
   mediaAt: number;
@@ -33,6 +36,7 @@ interface IslandStore {
   setMuted: (muted: boolean) => void;
   controlMedia: (action: MediaAction) => void;
   controlTimer: (action: TimerAction) => void;
+  keepAwake: (on: boolean) => void;
 }
 
 function report(action: Promise<void>) {
@@ -43,6 +47,8 @@ export const useIslandStore = create<IslandStore>()((set, get) => ({
   volume: null,
   microphoneMuted: null,
   battery: null,
+  inUse: { microphone: [], camera: [] },
+  awake: false,
   media: null,
   mediaAt: 0,
   artwork: null,
@@ -77,6 +83,7 @@ export const useIslandStore = create<IslandStore>()((set, get) => ({
 
   controlMedia: (action) => report(island.controlMedia(action)),
   controlTimer: (action) => report(island.controlTimer(action)),
+  keepAwake: (on) => report(island.keepAwake(on)),
 }));
 
 const { getState, setState } = useIslandStore;
@@ -211,15 +218,24 @@ export async function connectIsland(): Promise<void> {
       setState({ battery });
       glance("battery");
     }),
+    on("island:in-use", (inUse) => {
+      const previous = getState().inUse;
+      setState({ inUse });
+      if (newlyInUse(inUse, previous)) glance("inUse");
+      else if (inUse.microphone.length + inUse.camera.length === 0) {
+        setState(({ glances }) => ({ glances: glances.filter((kind) => kind !== "inUse") }));
+      }
+    }),
+    on("island:awake", (awake) => setState({ awake })),
     on("island:media", showMedia),
     on("island:timer", showTimer),
     on("dock:visibility", (visible) => setState({ visible })),
     on("dock:pressed-outside", () => getState().setExpanded(false)),
     on("dock:pointer-left", () => holdGlances(false)),
   ]);
-  const { volume, microphoneMuted, media, timer } = await island.state();
+  const { volume, microphoneMuted, media, timer, inUse, awake } = await island.state();
   reported = volume;
-  setState({ volume, microphoneMuted });
+  setState({ volume, microphoneMuted, inUse, awake });
   showMedia(media);
   showTimer(timer);
 }

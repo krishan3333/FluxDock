@@ -9,7 +9,7 @@ use windows::{
         System::Registry::{
             RegCloseKey, RegDeleteKeyValueW, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW,
             RegSetKeyValueW, HKEY, HKEY_CURRENT_USER, KEY_READ, REG_ROUTINE_FLAGS, REG_SZ,
-            RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+            RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_QWORD, RRF_RT_REG_SZ,
         },
     },
 };
@@ -36,6 +36,12 @@ pub fn number(key: &str, name: &str) -> Option<u32> {
     let mut buffer = [0; size_of::<u32>()];
     read(key, name, RRF_RT_REG_DWORD, &mut buffer)?;
     Some(u32::from_le_bytes(buffer))
+}
+
+pub fn long_number(key: &str, name: &str) -> Option<u64> {
+    let mut buffer = [0; size_of::<u64>()];
+    read(key, name, RRF_RT_REG_QWORD, &mut buffer)?;
+    Some(u64::from_le_bytes(buffer))
 }
 
 pub fn binary(key: &str, name: &str) -> Option<Vec<u8>> {

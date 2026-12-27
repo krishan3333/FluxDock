@@ -131,5 +131,8 @@ mod tests {
         assert!(parsed.pinned.is_none() && parsed.recent.is_empty());
         assert_eq!(parsed.dock.widgets, Widget::DEFAULT);
         assert!(parsed.dock.launcher_shortcut.parse::<Shortcut>().is_ok());
+        assert!(parsed.dock.clipboard_shortcut.parse::<Shortcut>().is_ok());
+        // Nothing is remembered, and no key taken, before the user agrees.
+        assert_eq!(parsed.dock.active_clipboard_shortcut(), None);
     }
 }

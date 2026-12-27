@@ -86,6 +86,32 @@ export function General() {
           checked={preferences.launcherButton}
           onChange={(launcherButton) => change({ launcherButton })}
         />
+        <Row title="Web search" hint="Opens in your browser, and only when you choose it">
+          <Segmented
+            label="Web search"
+            value={preferences.webSearch}
+            options={[
+              { value: "off", name: "Off" },
+              { value: "google", name: "Google" },
+              { value: "bing", name: "Bing" },
+              { value: "duckDuckGo", name: "DuckDuckGo" },
+            ]}
+            onChange={(webSearch) => change({ webSearch })}
+          />
+        </Row>
+      </Card>
+      <Card title="Clipboard history">
+        <SwitchRow
+          title="Remember what you copy"
+          hint="Kept in memory only. Texts you pin are stored encrypted. Turning this off forgets the rest"
+          checked={preferences.clipboard}
+          onChange={(clipboard) => change({ clipboard })}
+        />
+        {preferences.clipboard && (
+          <Row title="Keyboard shortcut" hint="Click it, then press the new keys">
+            <ShortcutButton name="clipboardShortcut" />
+          </Row>
+        )}
       </Card>
     </>
   );
@@ -355,6 +381,7 @@ export function Animations() {
 const ISLAND_PARTS: { part: keyof IslandPreferences; title: string; hint?: string }[] = [
   { part: "media", title: "Music and videos" },
   { part: "volume", title: "Volume changes" },
+  { part: "inUse", title: "Programs using the microphone or camera" },
   { part: "microphone", title: "Microphone muted or on" },
   { part: "battery", title: "Charger and low battery" },
 ];

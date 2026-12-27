@@ -6,8 +6,11 @@ import { useDockStore } from "./dockStore";
 import { useIslandStore } from "./islandStore";
 import { dismissPreview } from "./previewStore";
 
+export type LauncherView = "search" | "clipboard";
+
 interface LauncherStore {
   open: boolean;
+  view: LauncherView;
   /** The dock itself has the keyboard, after F6 in the launcher. */
   dockFocused: boolean;
   /** `null` until the first list arrives. */
@@ -16,18 +19,21 @@ interface LauncherStore {
   userName: string;
   picture: string | null;
   shortcutReady: boolean;
+  clipboardShortcutReady: boolean;
   /** Something worth telling, such as an application that would not start. */
   problem: string | null;
 }
 
 export const useLauncherStore = create<LauncherStore>()(() => ({
   open: false,
+  view: "search",
   dockFocused: false,
   apps: null,
   recent: [],
   userName: "",
   picture: null,
   shortcutReady: true,
+  clipboardShortcutReady: true,
   problem: null,
 }));
 
@@ -37,12 +43,13 @@ function report(action: Promise<void>) {
   action.catch((error: unknown) => console.error("Launcher action failed", error));
 }
 
-export function openLauncher() {
-  if (getState().open) return;
+export function openLauncher(view: LauncherView = "search") {
+  // Changing between the two keeps the keyboard.
+  if (getState().open) return setState({ view, problem: null });
   dismissPreview();
   useDockStore.getState().closeMenu();
   useIslandStore.getState().setExpanded(false);
-  setState({ open: true, dockFocused: false, problem: null });
+  setState({ open: true, view, dockFocused: false, problem: null });
   report(dock.takeFocus());
   launcher
     .state()
@@ -79,16 +86,24 @@ function loseFocus() {
   leaveDock(false);
 }
 
-export function toggleLauncher() {
-  if (getState().open) closeLauncher();
-  else openLauncher();
+/** The keyboard has been given back already. */
+export function launcherClosed() {
+  setState({ open: false });
 }
 
-export async function launchFromLauncher(app: LauncherApp) {
+function toggle(view: LauncherView) {
+  if (getState().open && getState().view === view) closeLauncher();
+  else openLauncher(view);
+}
+
+export const toggleLauncher = () => toggle("search");
+export const toggleClipboard = () => toggle("clipboard");
+
+export async function launchFromLauncher(app: LauncherApp, elevated = false) {
   try {
     // While FluxDock still has the keyboard, so that Windows lets the new
     // application take it over.
-    await dock.launch(app.id);
+    await dock.launch(app.id, elevated);
     closeLauncher(false);
   } catch (error) {
     console.error("Could not open", app.name, error);
@@ -108,6 +123,7 @@ async function loadPicture() {
 export async function connectLauncher(): Promise<void> {
   await Promise.all([
     on("launcher:toggle", toggleLauncher),
+    on("clipboard:toggle", toggleClipboard),
     on("launcher:close", loseFocus),
     on("launcher:apps", (apps) => setState({ apps })),
     on("dock:pressed-outside", loseFocus),

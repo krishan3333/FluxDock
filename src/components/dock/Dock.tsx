@@ -20,6 +20,7 @@ import { WidgetCard } from "../cards/cards";
 import { DockSurface } from "../common/Capsule";
 import { EditMode } from "../edit/EditMode";
 import { DynamicIsland } from "../dynamic-island/DynamicIsland";
+import { ClipboardPanel } from "../launcher/ClipboardPanel";
 import { Launcher } from "../launcher/Launcher";
 import { LauncherCapsule } from "../launcher/LauncherCapsule";
 import { WindowPreviews } from "../previews/WindowPreviews";
@@ -113,6 +114,7 @@ export function Dock() {
   const fits = (block: Block) => !isGroup(block) || shown[dispensable.indexOf(block)];
   useMonitoring(groups.some((group) => group.kind === "performance" && fits(group)));
   const launcherOpen = useLauncherStore((state) => state.open);
+  const launcherView = useLauncherStore((state) => state.view);
   const preview = usePreviewStore((state) => state.preview);
 
   // Capsules that only move, without changing size, are not noticed otherwise.
@@ -184,7 +186,9 @@ export function Dock() {
           )}
         </div>
       )}
-      <AnimatePresence>{launcherOpen && <Launcher key="launcher" />}</AnimatePresence>
+      <AnimatePresence>
+        {launcherOpen && (launcherView === "search" ? <Launcher key="launcher" /> : <ClipboardPanel key="clipboard" />)}
+      </AnimatePresence>
       <AnimatePresence>
         {preview && !launcherOpen && !menu && (
           <WindowPreviews key={preview.appId} {...preview} viewport={viewport} />

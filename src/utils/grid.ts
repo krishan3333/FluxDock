@@ -1,16 +1,21 @@
 export type Direction = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
 
+export interface Grid {
+  count: number;
+  /** One for a list. */
+  columns: number;
+}
+
 /**
  * Moves through several grids stacked on top of each other, numbered through
  * from 0. `-1` means that nothing is selected yet.
  */
 export function moveSelection(
-  sections: readonly number[],
-  columns: number,
+  sections: readonly Grid[],
   selected: number,
   direction: Direction,
 ): number {
-  const total = sections.reduce((sum, count) => sum + count, 0);
+  const total = sections.reduce((sum, { count }) => sum + count, 0);
   if (total === 0) return -1;
   if (selected < 0) return direction === "ArrowUp" ? total - 1 : 0;
   if (direction === "ArrowLeft") return Math.max(0, selected - 1);
@@ -19,7 +24,7 @@ export function moveSelection(
   // First index and length of every row on screen.
   const rows: { start: number; length: number }[] = [];
   let start = 0;
-  for (const count of sections) {
+  for (const { count, columns } of sections) {
     for (let done = 0; done < count; done += columns) {
       rows.push({ start: start + done, length: Math.min(columns, count - done) });
     }

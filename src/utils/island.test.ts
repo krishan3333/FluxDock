@@ -4,7 +4,9 @@ import {
   formatClock,
   type IslandInputs,
   islandMode,
+  describeUse,
   islandSize,
+  newlyInUse,
   positionAt,
   remainingAt,
 } from "./island";
@@ -26,7 +28,7 @@ const media = (playing: boolean): Media => ({
   durationMs: 60_000,
   rate: 1,
 });
-const shows = { enabled: true, media: true, volume: true, microphone: true, battery: true };
+const shows = { enabled: true, media: true, volume: true, microphone: true, battery: true, inUse: true };
 const mode = (inputs: Partial<IslandInputs>) =>
   islandMode({ expanded: false, glances: [], timer: timer("idle"), media: null, listening: false, shows, ...inputs });
 
@@ -66,9 +68,29 @@ describe("island priorities", () => {
   });
 });
 
+describe("use of the microphone and camera", () => {
+  const nobody = { microphone: [], camera: [] };
+
+  it("is news only when a program starts", () => {
+    const call = { microphone: ["Teams"], camera: [] };
+    expect(newlyInUse(call, nobody)).toBe(true);
+    expect(newlyInUse(call, call)).toBe(false);
+    expect(newlyInUse(nobody, call)).toBe(false);
+    expect(newlyInUse({ ...call, camera: ["Teams"] }, call)).toBe(true);
+  });
+
+  it("says who uses what", () => {
+    expect(describeUse(nobody)).toBeNull();
+    expect(describeUse({ microphone: ["Teams"], camera: [] })).toBe("Teams uses the microphone");
+    expect(describeUse({ microphone: ["Teams"], camera: ["Teams"] })).toBe("Teams uses the camera and microphone");
+    expect(describeUse({ microphone: ["A", "B"], camera: [] })).toBe("A and B use the microphone");
+    expect(describeUse({ microphone: ["A", "B"], camera: ["C"] })).toBe("C and 2 others use the camera and microphone");
+  });
+});
+
 describe("island measurements", () => {
   it("makes room only for what exists", () => {
-    const devices = { hasVolume: true, microphoneMuted: false, height: 56 };
+    const devices = { hasVolume: true, microphoneMuted: false, awake: false, inUse: false, height: 56 };
     const plain = islandSize("expanded", { timer: timer("idle"), media: null }, devices);
     const music = islandSize("expanded", { timer: timer("idle"), media: media(true) }, devices);
     expect(plain.height).toBe(114);

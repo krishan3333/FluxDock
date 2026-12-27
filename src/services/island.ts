@@ -8,6 +8,8 @@ export const island = {
   controlMedia: (action: MediaAction) => invoke<void>("control_media", { action }),
   setVolume: (level: number) => invoke<void>("set_volume", { level }),
   setMuted: (muted: boolean) => invoke<void>("set_muted", { muted }),
+  /** Keeps the computer and its screen on. */
+  keepAwake: (on: boolean) => invoke<void>("keep_awake", { on }),
   controlTimer: (action: TimerAction) => invoke<void>("control_timer", { action }),
 };
 

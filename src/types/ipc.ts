@@ -33,6 +33,8 @@ export interface IslandPreferences {
   volume: boolean;
   microphone: boolean;
   battery: boolean;
+  /** A program starts to use the microphone or the camera. */
+  inUse: boolean;
 }
 
 /** Ranges and defaults live in `src-tauri/src/settings/dock.rs`. */
@@ -46,6 +48,11 @@ export interface DockPreferences {
   display: string | null;
   /** Opens the launcher from anywhere, written like `Ctrl+Alt+Space`. */
   launcherShortcut: string;
+  webSearch: "off" | WebPlace;
+  /** Remembers what was copied. Off until the user asks for it. */
+  clipboard: boolean;
+  /** Opens the clipboard history while that is on. */
+  clipboardShortcut: string;
   /** The last duration chosen for the focus timer. */
   timerMinutes: number;
 
@@ -94,6 +101,30 @@ export interface DockPreferences {
   groupWindows: boolean;
 
   performanceMode: boolean;
+}
+
+export type WebPlace = "google" | "bing" | "duckDuckGo";
+/** `site` means that the text is an address already. */
+export type Place = WebPlace | "files" | "site";
+
+export type PowerAction = "lock" | "sleep" | "restart" | "shutDown";
+
+/** Something that was copied. */
+export interface Clip {
+  id: number;
+  kind: "text" | "image" | "files";
+  /** The beginning of a text, or one path in each line. */
+  text: string;
+  /** Characters, files or bytes. */
+  size: number;
+  /** Of a picture, in pixels. */
+  width: number;
+  height: number;
+  /** The program it came from. */
+  source: string | null;
+  /** Milliseconds since 1970; zero for pins from an earlier session. */
+  at: number;
+  pinned: boolean;
 }
 
 /** What the desktop around the dock looks like. */
@@ -206,6 +237,15 @@ export interface IslandState {
   microphoneMuted: boolean | null;
   media: Media | null;
   timer: FocusTimer;
+  inUse: InUse;
+  /** The computer is kept from sleeping. */
+  awake: boolean;
+}
+
+/** The names of the programs that use each. */
+export interface InUse {
+  microphone: string[];
+  camera: string[];
 }
 
 /** Where a live preview goes, in physical pixels relative to the dock window. */
@@ -234,6 +274,7 @@ export interface LauncherState {
   userName: string;
   /** False while another program holds the global shortcut. */
   shortcutReady: boolean;
+  clipboardShortcutReady: boolean;
 }
 
 export interface Metrics {
@@ -269,18 +310,59 @@ export interface SystemState {
 }
 
 export type SystemPage =
+  | "about"
   | "account"
+  | "apps"
   | "battery"
   | "bluetooth"
+  | "camera"
+  | "colors"
   | "dateTime"
+  | "defaultApps"
+  | "display"
+  | "keyboard"
+  | "language"
   | "location"
+  | "microphone"
   | "mixer"
+  | "mouse"
   | "network"
+  | "nightLight"
   | "notifications"
+  | "printers"
+  | "privacy"
   | "quickSettings"
   | "sound"
+  | "startupApps"
+  | "storage"
   | "taskManager"
+  | "update"
+  | "vpn"
+  | "wallpaper"
   | "wifi";
+
+/** Somewhere sound can go. */
+export interface Output {
+  id: string;
+  name: string;
+  current: boolean;
+}
+
+/** A program that makes sound, or did a moment ago. */
+export interface MixerApp {
+  /** `system` for the sounds of Windows itself. */
+  id: string;
+  name: string;
+  /** Percent of the volume of the computer. */
+  level: number;
+  muted: boolean;
+  active: boolean;
+}
+
+export interface Mixer {
+  outputs: Output[];
+  apps: MixerApp[];
+}
 
 export interface WifiNetwork {
   name: string;

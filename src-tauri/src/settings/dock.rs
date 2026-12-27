@@ -48,6 +48,16 @@ pub enum IndicatorStyle {
     None,
 }
 
+/// Where the launcher searches the web, always in the user's own browser.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WebSearch {
+    Off,
+    Google,
+    Bing,
+    DuckDuckGo,
+}
+
 /// What the Dynamic Island shows by itself. Clicking it always shows everything.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -57,6 +67,8 @@ pub struct IslandPreferences {
     pub volume: bool,
     pub microphone: bool,
     pub battery: bool,
+    /// A program starts to use the microphone or the camera.
+    pub in_use: bool,
 }
 
 impl Default for IslandPreferences {
@@ -67,6 +79,7 @@ impl Default for IslandPreferences {
             volume: true,
             microphone: true,
             battery: true,
+            in_use: true,
         }
     }
 }
@@ -84,6 +97,11 @@ pub struct DockPreferences {
     pub display: Option<String>,
     /// Opens the launcher from anywhere, written like `Ctrl+Alt+Space`.
     pub launcher_shortcut: String,
+    pub web_search: WebSearch,
+    /// Remembers what was copied. Off until the user asks for it.
+    pub clipboard: bool,
+    /// Opens the clipboard history while that is on.
+    pub clipboard_shortcut: String,
     /// The last duration chosen for the focus timer.
     pub timer_minutes: u32,
 
@@ -148,6 +166,9 @@ impl Default for DockPreferences {
             alignment: Alignment::Center,
             display: None,
             launcher_shortcut: "Alt+Shift+Space".into(),
+            web_search: WebSearch::Google,
+            clipboard: false,
+            clipboard_shortcut: "Alt+Shift+V".into(),
             timer_minutes: 25,
             theme: Theme::System,
             accent_source: AccentSource::Custom,
@@ -234,6 +255,11 @@ impl DockPreferences {
         });
         self.places.tidy();
         self
+    }
+
+    /// Taken from other programs only while there is something to open.
+    pub fn active_clipboard_shortcut(&self) -> Option<&str> {
+        self.clipboard.then_some(self.clipboard_shortcut.as_str())
     }
 
     pub fn uses_blur(&self) -> bool {

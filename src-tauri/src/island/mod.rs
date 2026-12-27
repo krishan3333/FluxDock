@@ -22,7 +22,9 @@ use crate::{
     events,
     platform::{
         audio::{self, Audio, AudioEvent},
+        awake,
         media::{self as sessions, MediaSessions},
+        privacy,
     },
     utils::Result,
 };
@@ -35,6 +37,13 @@ pub struct Volume {
     pub muted: bool,
 }
 
+/// The names of the programs that use each.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct InUse {
+    pub microphone: Vec<String>,
+    pub camera: Vec<String>,
+}
+
 #[derive(Default)]
 struct Live {
     /// `None` when there is no such device.
@@ -42,6 +51,7 @@ struct Live {
     microphone_muted: Option<bool>,
     media: Option<Media>,
     battery: Option<Battery>,
+    in_use: InUse,
 }
 
 #[derive(Serialize)]
@@ -51,6 +61,9 @@ pub struct IslandView {
     microphone_muted: Option<bool>,
     media: Option<MediaView>,
     timer: TimerView,
+    in_use: InUse,
+    /// The computer is kept from sleeping.
+    awake: bool,
 }
 
 pub struct Island {
@@ -79,7 +92,8 @@ pub fn start(app: &AppHandle) -> Result<()> {
     let island = app.state::<Island>();
     island.audio.refresh();
     island.media.refresh();
-    Ok(())
+    let on_use = app.clone();
+    privacy::watch(move |in_use| with(&on_use, |island| island.set_in_use(&on_use, in_use)))
 }
 
 pub fn with(app: &AppHandle, action: impl FnOnce(&Island)) {
@@ -100,6 +114,8 @@ impl Island {
             microphone_muted: live.microphone_muted,
             media: live.media.as_ref().map(|media| media.view(Instant::now())),
             timer: self.timer.view(),
+            in_use: live.in_use.clone(),
+            awake: awake::is_on(),
         }
     }
 
@@ -135,6 +151,14 @@ impl Island {
         if changed {
             events::media(app, media.as_ref().map(|media| media.view(now)));
             live.media = media;
+        }
+    }
+
+    fn set_in_use(&self, app: &AppHandle, in_use: InUse) {
+        let mut live = self.live();
+        if live.in_use != in_use {
+            events::in_use(app, &in_use);
+            live.in_use = in_use;
         }
     }
 

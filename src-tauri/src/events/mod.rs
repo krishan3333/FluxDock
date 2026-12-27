@@ -5,8 +5,9 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{
     applications::{DockSnapshot, LauncherApp},
+    clipboard::ClipView,
     dock::{DockState, PreferenceSnapshot, Surroundings},
-    island::{Battery, MediaView, TimerView, Volume},
+    island::{Battery, InUse, MediaView, TimerView, Volume},
     platform::{screen, user},
     system::{Metrics, Network},
 };
@@ -61,6 +62,23 @@ pub fn displays(app: &AppHandle) {
 /// The global shortcut was pressed.
 pub fn toggle_launcher(app: &AppHandle) {
     emit(app, "launcher:toggle", ());
+}
+
+/// The clipboard history's global shortcut was pressed.
+pub fn toggle_clipboard(app: &AppHandle) {
+    emit(app, "clipboard:toggle", ());
+}
+
+pub fn clips(app: &AppHandle, clips: &[ClipView]) {
+    emit(app, "clipboard:clips", clips);
+}
+
+pub fn in_use(app: &AppHandle, in_use: &InUse) {
+    emit(app, "island:in-use", in_use);
+}
+
+pub fn awake(app: &AppHandle, awake: bool) {
+    emit(app, "island:awake", awake);
 }
 
 /// Something else took the keyboard.

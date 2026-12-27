@@ -1,20 +1,18 @@
-import { Mic, MicOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { system } from "../../services/system";
 import type { CardKind, Menu } from "../../stores/dockStore";
-import { useIslandStore } from "../../stores/islandStore";
 import { useSystemStore } from "../../stores/systemStore";
 import type { BatteryDetails } from "../../types/ipc";
 import { formatDuration } from "../../utils/calendar";
-import { IconButton } from "../common/IconButton";
-import { Slider } from "../common/Slider";
-import { batteryIcon, volumeIcon } from "../dynamic-island/icons";
+import { batteryIcon } from "../dynamic-island/icons";
 import { gigabytes } from "../widgets/PerformanceCapsule";
 import { Sparkline } from "../widgets/Sparkline";
+import { BrightnessRow } from "./BrightnessRow";
 import { Bar, Card, CardLinks } from "./Card";
 import { ClockCard } from "./ClockCard";
 import { NetworkCard } from "./NetworkCard";
 import { TrayCard } from "./TrayCard";
+import { VolumeCard } from "./VolumeCard";
 
 const CARDS: Record<CardKind, { label: string; Content: () => React.ReactNode }> = {
   performance: { label: "Processor and memory", Content: PerformanceCard },
@@ -64,45 +62,6 @@ function PerformanceCard() {
   );
 }
 
-function VolumeCard() {
-  const volume = useIslandStore((state) => state.volume);
-  const microphoneMuted = useIslandStore((state) => state.microphoneMuted);
-  const setVolume = useIslandStore((state) => state.setVolume);
-  const setMuted = useIslandStore((state) => state.setMuted);
-  const Microphone = microphoneMuted ? MicOff : Mic;
-  return (
-    <>
-      {volume ? (
-        <div className="flex items-center gap-2">
-          <IconButton
-            icon={volumeIcon(volume)}
-            label={volume.muted ? "Unmute" : "Mute"}
-            onClick={() => setMuted(!volume.muted)}
-          />
-          <Slider label="Volume" value={volume.level} dimmed={volume.muted} onChange={setVolume} />
-          <span className="w-9 text-right font-semibold tabular-nums">{volume.level}%</span>
-        </div>
-      ) : (
-        <div className="text-ink-muted">No sound device</div>
-      )}
-      {microphoneMuted !== null && (
-        <div className="text-ink-muted mt-2 flex items-center gap-2">
-          <span className="grid size-8 place-items-center">
-            <Microphone size={16} strokeWidth={1.75} />
-          </span>
-          {microphoneMuted ? "Microphone is muted" : "Microphone is on"}
-        </div>
-      )}
-      <CardLinks
-        links={[
-          ["mixer", "Volume of each app"],
-          ["sound", "Sound settings"],
-        ]}
-      />
-    </>
-  );
-}
-
 const BATTERY_INTERVAL = 5_000;
 
 function BatteryCard() {
@@ -145,6 +104,7 @@ function BatteryCard() {
         <span>Energy saver</span>
         <span>{details ? (details.saver ? "On" : "Off") : "–"}</span>
       </div>
+      <BrightnessRow />
       <CardLinks
         links={[
           ["quickSettings", "Quick settings"],

@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useRef } from "react";
 import { useMotionTokens } from "../../hooks/useShape";
+import { useDockStore } from "../../stores/dockStore";
 import { holdGlances, useIslandStore } from "../../stores/islandStore";
-import type { IslandMode } from "../../utils/island";
+import { describeUse, type IslandMode } from "../../utils/island";
 import { Capsule } from "../common/Capsule";
 import { Compact } from "./Compact";
 import { Expanded } from "./Expanded";
@@ -58,7 +59,25 @@ export function DynamicIsland({ mode, width, height }: DynamicIslandProps) {
             {mode === "expanded" ? <Expanded /> : <Compact mode={mode} />}
           </motion.div>
         </AnimatePresence>
+        {mode !== "expanded" && mode !== "inUse" && <InUseLight />}
       </div>
     </Capsule>
+  );
+}
+
+/** Stays for as long as something listens or watches, whatever else is shown. */
+function InUseLight() {
+  const shown = useDockStore((state) => state.preferences.island.inUse);
+  const inUse = useIslandStore((state) => state.inUse);
+  const text = describeUse(inUse);
+  if (!shown || !text) return null;
+  return (
+    <span
+      role="img"
+      aria-label={text}
+      className={`pointer-events-none absolute top-1.5 left-1/2 size-1.5 -translate-x-1/2 rounded-full ${
+        inUse.camera.length ? "bg-running" : "bg-warning"
+      }`}
+    />
   );
 }

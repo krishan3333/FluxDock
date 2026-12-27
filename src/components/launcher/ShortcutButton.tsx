@@ -4,11 +4,15 @@ import { useDockStore } from "../../stores/dockStore";
 import { useLauncherStore } from "../../stores/launcherStore";
 import { shortcutFrom } from "../../utils/shortcut";
 
-/** Shows the global shortcut and records a new one. */
-export function ShortcutButton() {
-  const shortcut = useDockStore((state) => state.preferences.launcherShortcut);
+type Name = "launcherShortcut" | "clipboardShortcut";
+
+const READY = { launcherShortcut: "shortcutReady", clipboardShortcut: "clipboardShortcutReady" } as const;
+
+/** Shows a global shortcut and records a new one. */
+export function ShortcutButton({ name = "launcherShortcut" }: { name?: Name }) {
+  const shortcut = useDockStore((state) => state.preferences[name]);
   const setPreferences = useDockStore((state) => state.setPreferences);
-  const available = useLauncherStore((state) => state.shortcutReady);
+  const available = useLauncherStore((state) => state[READY[name]]);
   const [recording, setRecording] = useState(false);
 
   useEffect(() => {
@@ -17,18 +21,18 @@ export function ShortcutButton() {
       event.preventDefault();
       event.stopPropagation();
       if (event.key === "Escape") return setRecording(false);
-      const launcherShortcut = shortcutFrom(event);
-      if (!launcherShortcut) return;
+      const keys = shortcutFrom(event);
+      if (!keys) return;
       setRecording(false);
-      setPreferences({ launcherShortcut }).then(
-        () => useLauncherStore.setState({ shortcutReady: true, problem: null }),
+      setPreferences({ [name]: keys }).then(
+        () => useLauncherStore.setState({ [READY[name]]: true, problem: null }),
         (error: unknown) => useLauncherStore.setState({ problem: String(error) }),
       );
     };
     // Before the search box sees it.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [recording, setPreferences]);
+  }, [name, recording, setPreferences]);
 
   return (
     <button

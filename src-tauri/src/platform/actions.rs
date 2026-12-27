@@ -1,6 +1,13 @@
 //! Things the dock does to other applications.
 
-use std::{mem::size_of, path::Path};
+use std::{
+    mem::size_of,
+    os::windows::process::CommandExt,
+    path::Path,
+    process::Command,
+    thread,
+    time::{Duration, Instant},
+};
 
 use serde::Deserialize;
 use windows::{
@@ -9,10 +16,16 @@ use windows::{
         Foundation::{CloseHandle, ERROR_CANCELLED, LPARAM, WPARAM},
         System::{
             Com::{CoCreateInstance, CLSCTX_INPROC_SERVER},
-            Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE},
+            Power::SetSuspendState,
+            Shutdown::LockWorkStation,
+            Threading::{OpenProcess, TerminateProcess, CREATE_NO_WINDOW, PROCESS_TERMINATE},
         },
         UI::{
-            Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE},
+            Input::KeyboardAndMouse::{
+                GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE,
+                KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_LWIN,
+                VK_MENU, VK_RETURN, VK_RWIN, VK_SHIFT, VK_V,
+            },
             Shell::{
                 IShellDispatch4, Shell, ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC,
                 SHELLEXECUTEINFOW,
@@ -77,6 +90,50 @@ fn claim_input() {
         ..Default::default()
     };
     unsafe { SendInput(&[nothing], size_of::<INPUT>() as i32) };
+}
+
+/// How long to wait for a window to come back and for keys to be let go.
+const PASTE_PATIENCE: Duration = Duration::from_millis(700);
+
+/// Presses Ctrl+V in this window once it has the keyboard again. Does nothing if
+/// something else came forward: a paste must never end up in the wrong place.
+pub fn paste_into(handle: i64) -> Result<()> {
+    let started = Instant::now();
+    let held = || {
+        // Enter chose the text, and would otherwise be typed along with it.
+        [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN, VK_RETURN]
+            .iter()
+            .any(|key| unsafe { GetAsyncKeyState(key.0.into()) } < 0)
+    };
+    while foreground() != Some(handle) || held() {
+        if started.elapsed() > PASTE_PATIENCE {
+            return Err(Error::Refused);
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    let key = |key: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: key,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    };
+    let down = KEYBD_EVENT_FLAGS::default();
+    let keys = [
+        key(VK_CONTROL, down),
+        key(VK_V, down),
+        key(VK_V, KEYEVENTF_KEYUP),
+        key(VK_CONTROL, KEYEVENTF_KEYUP),
+    ];
+    let sent = unsafe { SendInput(&keys, size_of::<INPUT>() as i32) };
+    if sent == keys.len() as u32 {
+        Ok(())
+    } else {
+        Err(Error::Refused)
+    }
 }
 
 /// Lets another program come to the front by itself, as after a click on it.
@@ -144,37 +201,107 @@ pub fn launch(target: &LaunchTarget, elevated: bool) -> Result<()> {
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SystemPage {
+    About,
     Account,
+    Apps,
     Battery,
     Bluetooth,
+    Camera,
+    Colors,
     DateTime,
+    DefaultApps,
+    Display,
+    Keyboard,
+    Language,
     /// Which programs may know where the computer is.
     Location,
+    Microphone,
     Mixer,
+    Mouse,
     Network,
+    NightLight,
     Notifications,
+    Printers,
+    Privacy,
     QuickSettings,
     Sound,
+    StartupApps,
+    Storage,
     TaskManager,
+    Update,
+    Vpn,
+    Wallpaper,
     /// The list Windows shows itself, which can ask for a password.
     Wifi,
 }
 
 pub fn open_page(page: SystemPage) -> Result<()> {
     let address = match page {
+        SystemPage::About => "ms-settings:about",
         SystemPage::Account => "ms-settings:yourinfo",
+        SystemPage::Apps => "ms-settings:appsfeatures",
         SystemPage::Battery => "ms-settings:powersleep",
         SystemPage::Bluetooth => "ms-settings:bluetooth",
+        SystemPage::Camera => "ms-settings:privacy-webcam",
+        SystemPage::Colors => "ms-settings:colors",
         SystemPage::DateTime => "ms-settings:dateandtime",
+        SystemPage::DefaultApps => "ms-settings:defaultapps",
+        SystemPage::Display => "ms-settings:display",
+        SystemPage::Keyboard => "ms-settings:typing",
+        SystemPage::Language => "ms-settings:regionlanguage",
         SystemPage::Location => "ms-settings:privacy-location",
+        SystemPage::Microphone => "ms-settings:privacy-microphone",
         SystemPage::Mixer => "ms-settings:apps-volume",
+        SystemPage::Mouse => "ms-settings:mousetouchpad",
         SystemPage::Network => "ms-settings:network-status",
+        SystemPage::NightLight => "ms-settings:nightlight",
         SystemPage::Notifications => "ms-actioncenter:",
+        SystemPage::Printers => "ms-settings:printers",
+        SystemPage::Privacy => "ms-settings:privacy",
         SystemPage::QuickSettings => "ms-actioncenter:controlcenter/&showFooter=true",
         SystemPage::Sound => "ms-settings:sound",
+        SystemPage::StartupApps => "ms-settings:startupapps",
+        SystemPage::Storage => "ms-settings:storagesense",
         SystemPage::TaskManager => "shell:System\\taskmgr.exe",
+        SystemPage::Update => "ms-settings:windowsupdate",
+        SystemPage::Vpn => "ms-settings:network-vpn",
+        SystemPage::Wallpaper => "ms-settings:personalization-background",
         SystemPage::Wifi => "ms-availablenetworks:",
     };
+    open(&HSTRING::from(address), None, false)
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PowerAction {
+    Lock,
+    Sleep,
+    Restart,
+    ShutDown,
+}
+
+/// Programs with unsaved work are asked first, as from the Start menu.
+pub fn power(action: PowerAction) -> Result<()> {
+    let shut_down = |how: &str| -> Result<()> {
+        let windows = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+        Command::new(Path::new(&windows).join("System32\\shutdown.exe"))
+            .args([how, "/t", "0"])
+            .creation_flags(CREATE_NO_WINDOW.0)
+            .spawn()?;
+        Ok(())
+    };
+    match action {
+        PowerAction::Lock => Ok(unsafe { LockWorkStation() }?),
+        PowerAction::Sleep => unsafe { SetSuspendState(false, false, false) }
+            .then_some(())
+            .ok_or(Error::Refused),
+        PowerAction::Restart => shut_down("/r"),
+        PowerAction::ShutDown => shut_down("/s"),
+    }
+}
+
+/// Opens an address made by `utils::address`, in the program chosen for it.
+pub fn open_address(address: &str) -> Result<()> {
     open(&HSTRING::from(address), None, false)
 }
 

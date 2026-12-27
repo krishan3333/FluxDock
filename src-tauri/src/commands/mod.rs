@@ -13,25 +13,30 @@ use tauri::{ipc::Response, AppHandle, Manager, State};
 
 use crate::{
     applications::{primary_action, DockSnapshot, LaunchTarget, LauncherApp, PrimaryAction},
+    clipboard::{ClipView, Clipboard, Content},
     dock::{refresh_surroundings, window, DockState, PreferenceSnapshot, Surroundings},
     events::{self, DisplayView},
     island::{Island, IslandView, MediaAction, TimerAction},
     platform::{
-        actions::{self, SystemPage},
+        actions::{self, PowerAction, SystemPage},
+        awake, brightness, clipboard as board,
         hit_test::Region,
-        icon_worker, notify_area, power, startup,
+        icon_worker, mixer, notify_area, power, startup,
         thumbnails::{self, Preview, SourceSize},
         user,
-        watcher::Watcher,
+        watcher::{Hotkey, Watcher},
         wifi,
     },
     settings::{self, DockPreferences},
     system::{
-        self, BatteryDetails, RadioName, Radios, System, SystemView, TrayApp, TrayClick,
+        self, BatteryDetails, MixerView, RadioName, Radios, System, SystemView, TrayApp, TrayClick,
         WifiNetwork,
     },
     tray,
-    utils::{logger, Error, Result},
+    utils::{
+        address::{address, Place},
+        logger, Error, Result,
+    },
 };
 
 #[derive(Serialize)]
@@ -87,7 +92,8 @@ pub fn app_icon(state: State<DockState>, system: State<System>, id: String) -> R
     }
     let target = state
         .identity(&id)
-        .or_else(|_| system.tray_app(&id))?
+        .or_else(|_| system.tray_app(&id))
+        .or_else(|_| system.mixer().app(&id))?
         .target;
     Ok(Response::new(icon_worker::icon_png(&target)?))
 }
@@ -257,12 +263,14 @@ pub fn change_preferences(
     }
     let reset = matches!(source, ChangeSource::Reset);
     let mut new = edit(&old)?;
-    let save = |preferences: &DockPreferences| state.set_preferences(app, preferences.clone());
+    let save = |preferences: &DockPreferences| {
+        save_with_clipboard_shortcut(app, &state, &old, preferences)
+    };
     if new.launcher_shortcut != old.launcher_shortcut {
         let shortcut = new.launcher_shortcut.parse()?;
         match app
             .state::<Watcher>()
-            .with_shortcut(shortcut, || save(&new))
+            .with_shortcut(Hotkey::Launcher, shortcut, || save(&new))
         {
             Ok(()) => state.shortcut_ready.store(true, Ordering::Relaxed),
             // Keep the existing binding if another app has the default.
@@ -282,6 +290,9 @@ pub fn change_preferences(
     if new.always_on_top != old.always_on_top {
         window::set_always_on_top(app, new.always_on_top);
         tray::sync(app, new.always_on_top);
+    }
+    if new.clipboard != old.clipboard {
+        app.state::<Clipboard>().set_active(app, new.clipboard);
     }
     if new.tray != old.tray {
         notify_area::set_active(new.tray);
@@ -305,6 +316,43 @@ pub fn change_preferences(
         refresh_surroundings(app);
     }
     Ok(snapshot)
+}
+
+/// The shortcut of the clipboard history belongs to the dock only while that is
+/// on. Turning it on works without the shortcut; choosing a taken one does not.
+fn save_with_clipboard_shortcut(
+    app: &AppHandle,
+    state: &DockState,
+    old: &DockPreferences,
+    new: &DockPreferences,
+) -> Result<()> {
+    let save = || state.set_preferences(app, new.clone());
+    let watcher = app.state::<Watcher>();
+    let ready = &state.clipboard_shortcut_ready;
+    if new.clipboard_shortcut != old.clipboard_shortcut {
+        new.clipboard_shortcut.parse::<settings::Shortcut>()?;
+    }
+    let before = old.active_clipboard_shortcut();
+    match new.active_clipboard_shortcut() {
+        now if now == before => save(),
+        None => {
+            save()?;
+            watcher.release_shortcut(Hotkey::Clipboard);
+            Ok(())
+        }
+        Some(text) => match watcher.with_shortcut(Hotkey::Clipboard, text.parse()?, save) {
+            Err(Error::ShortcutTaken) if before.is_none() => {
+                ready.store(false, Ordering::Relaxed);
+                save()
+            }
+            result => {
+                if result.is_ok() {
+                    ready.store(true, Ordering::Relaxed);
+                }
+                result
+            }
+        },
+    }
 }
 
 /// Lets the user rearrange the dock.
@@ -375,6 +423,7 @@ pub struct LauncherView {
     user_name: String,
     /// False while another program holds the global shortcut.
     shortcut_ready: bool,
+    clipboard_shortcut_ready: bool,
 }
 
 /// Answers from memory when it can. A newer list follows as an event.
@@ -396,6 +445,7 @@ pub fn launcher_state(app: AppHandle, state: State<DockState>) -> Result<Launche
         recent,
         user_name: user::display_name(),
         shortcut_ready: state.shortcut_ready.load(Ordering::Relaxed),
+        clipboard_shortcut_ready: state.clipboard_shortcut_ready.load(Ordering::Relaxed),
     })
 }
 
@@ -506,6 +556,113 @@ pub fn set_metering(island: State<Island>, on: bool) {
 #[tauri::command]
 pub fn control_timer(app: AppHandle, island: State<Island>, action: TimerAction) {
     events::timer(&app, island.timer.apply(action));
+}
+
+/// Keeps the computer and its screen on, until told otherwise or the dock ends.
+#[tauri::command(async)]
+pub fn keep_awake(app: AppHandle, on: bool) -> Result<()> {
+    awake::set(on)?;
+    events::awake(&app, on);
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn power(action: PowerAction) -> Result<()> {
+    actions::power(action)
+}
+
+/// Searches somewhere, or opens a site.
+#[tauri::command(async)]
+pub fn open_place(place: Place, text: String) -> Result<()> {
+    actions::open_address(&address(place, &text)?)
+}
+
+#[tauri::command(async)]
+pub fn copy_text(text: String) -> Result<()> {
+    board::write(&Content::Text(text))
+}
+
+#[tauri::command(async)]
+pub fn clips(clipboard: State<Clipboard>) -> Vec<ClipView> {
+    clipboard.view()
+}
+
+/// Returns PNG bytes rather than JSON.
+#[tauri::command(async)]
+pub fn clip_picture(clipboard: State<Clipboard>, id: u64) -> Result<Response> {
+    Ok(Response::new(clipboard.picture(id)?.to_vec()))
+}
+
+/// Copies one again and, if asked to, pastes it where the user was typing.
+/// Returns whether it was pasted.
+#[tauri::command(async)]
+pub fn use_clip(
+    app: AppHandle,
+    state: State<DockState>,
+    clipboard: State<Clipboard>,
+    id: u64,
+    paste: bool,
+) -> Result<bool> {
+    let target = state.return_to.load(Ordering::Relaxed);
+    let copied = clipboard.copy(&app, id);
+    window::release_focus(&app, true);
+    copied?;
+    // Games may take made-up key presses for cheating.
+    if !paste || target == 0 || state.is_fullscreen() {
+        return Ok(false);
+    }
+    let pasted = actions::paste_into(target);
+    if let Err(error) = &pasted {
+        log::info!("Copied without pasting: {error}");
+    }
+    Ok(pasted.is_ok())
+}
+
+#[tauri::command(async)]
+pub fn pin_clip(app: AppHandle, clipboard: State<Clipboard>, id: u64, pinned: bool) -> Result<()> {
+    clipboard.set_pinned(&app, id, pinned)
+}
+
+#[tauri::command(async)]
+pub fn remove_clip(app: AppHandle, clipboard: State<Clipboard>, id: u64) -> Result<()> {
+    clipboard.remove(&app, id)
+}
+
+#[tauri::command(async)]
+pub fn clear_clips(app: AppHandle, clipboard: State<Clipboard>) -> Result<()> {
+    clipboard.clear(&app)
+}
+
+#[tauri::command(async)]
+pub fn mixer(system: State<System>) -> Result<MixerView> {
+    system.mixer().view()
+}
+
+#[tauri::command(async)]
+pub fn set_app_volume(system: State<System>, id: String, level: u8) -> Result<()> {
+    system.mixer().set_level(&id, level)
+}
+
+#[tauri::command(async)]
+pub fn set_app_muted(system: State<System>, id: String, muted: bool) -> Result<()> {
+    system.mixer().set_muted(&id, muted)
+}
+
+/// Sends the sound of all programs to another device.
+#[tauri::command(async)]
+pub fn set_output(id: String) -> Result<()> {
+    mixer::set_output(&id)
+}
+
+/// `null` when the screen has none that programs can change.
+#[tauri::command(async)]
+pub fn brightness() -> Option<u8> {
+    brightness::level()
+}
+
+#[tauri::command(async)]
+pub fn set_brightness(level: u8) -> Result<()> {
+    brightness::set_level(level)
 }
 
 #[tauri::command]

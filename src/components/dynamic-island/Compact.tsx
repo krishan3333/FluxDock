@@ -1,8 +1,8 @@
-import { BellRing, Mic, MicOff, Pause, Play } from "lucide-react";
+import { BellRing, Camera, Coffee, Mic, MicOff, Pause, Play } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCountdown } from "../../hooks/useCountdown";
 import { useIslandStore } from "../../stores/islandStore";
-import { type IslandMode, timerIsActive } from "../../utils/island";
+import { describeUse, type IslandMode, timerIsActive } from "../../utils/island";
 import { IconButton } from "../common/IconButton";
 import { Slider } from "../common/Slider";
 import { Artwork } from "./Artwork";
@@ -15,6 +15,7 @@ export type CompactMode = Exclude<IslandMode, "expanded">;
 const VIEWS: Record<CompactMode, () => ReactNode> = {
   idle: IdleView,
   volume: VolumeView,
+  inUse: InUseView,
   microphone: MicrophoneView,
   battery: BatteryView,
   finished: FinishedView,
@@ -52,12 +53,14 @@ function Pill({ label, onClick, children }: { label: string; onClick?: () => voi
 function IdleView() {
   const volume = useIslandStore((state) => state.volume);
   const microphoneMuted = useIslandStore((state) => state.microphoneMuted);
+  const awake = useIslandStore((state) => state.awake);
   const Icon = volumeIcon(volume ?? { level: 0, muted: false });
   return (
-    <Pill label={volume ? `Controls, volume ${volume.level} percent` : "Controls"}>
+    <Pill label={`${volume ? `Controls, volume ${volume.level} percent` : "Controls"}${awake ? ", keeping the computer awake" : ""}`}>
       <Icon size={17} strokeWidth={1.75} className="text-ink-muted shrink-0" />
       {volume && <span className="w-6 tabular-nums">{volume.level}</span>}
       {microphoneMuted && <MicOff size={15} strokeWidth={1.75} className="text-ink-muted shrink-0" />}
+      {awake && <Coffee size={15} strokeWidth={1.75} className="text-accent shrink-0" />}
     </Pill>
   );
 }
@@ -89,6 +92,19 @@ function MicrophoneView() {
     <Pill label={muted ? "Microphone muted" : "Microphone on"}>
       <Icon size={17} strokeWidth={1.75} className={muted ? "text-warning" : "text-accent"} />
       <span>{muted ? "Microphone muted" : "Microphone on"}</span>
+    </Pill>
+  );
+}
+
+function InUseView() {
+  const inUse = useIslandStore((state) => state.inUse);
+  const text = describeUse(inUse);
+  if (!text) return null;
+  const Icon = inUse.camera.length ? Camera : Mic;
+  return (
+    <Pill label={text}>
+      <Icon size={17} strokeWidth={1.75} className="text-running shrink-0" />
+      <span className="truncate">{text}</span>
     </Pill>
   );
 }

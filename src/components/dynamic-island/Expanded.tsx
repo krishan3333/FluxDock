@@ -1,5 +1,7 @@
 import {
   BellRing,
+  Camera,
+  Mic,
   Minus,
   Pause,
   Play,
@@ -17,8 +19,10 @@ import { useDockStore } from "../../stores/dockStore";
 import { useIslandStore } from "../../stores/islandStore";
 import type { Media } from "../../types/ipc";
 import {
+  describeUse,
   EXPANDED_PADDING,
   formatClock,
+  IN_USE_HEIGHT,
   positionAt,
   PROGRESS_HEIGHT,
   SECTION_GAP,
@@ -41,9 +45,23 @@ export function Expanded() {
       className="flex size-full flex-col justify-end"
       style={{ padding: EXPANDED_PADDING, gap: SECTION_GAP }}
     >
+      <InUseRow />
       {media && <Player media={media} />}
       <VolumeRow />
       <TimerRow />
+    </div>
+  );
+}
+
+function InUseRow() {
+  const inUse = useIslandStore((state) => state.inUse);
+  const text = describeUse(inUse);
+  if (!text) return null;
+  const Icon = inUse.camera.length ? Camera : Mic;
+  return (
+    <div className="flex shrink-0 items-center gap-2 px-2" style={{ height: IN_USE_HEIGHT }}>
+      <Icon size={14} strokeWidth={1.75} className="text-running shrink-0" />
+      <span className="text-ink-muted truncate">{text}</span>
     </div>
   );
 }

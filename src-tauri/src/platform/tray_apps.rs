@@ -186,6 +186,18 @@ fn contains(path: &Path, part: &str) -> bool {
     path.to_string_lossy().to_lowercase().contains(part)
 }
 
+/// Whether a program runs from exactly this file.
+pub(super) fn is_running(path: &Path) -> bool {
+    let names = file_name(path).into_iter().collect();
+    processes(&names).is_ok_and(|found| {
+        found.into_iter().any(|process| {
+            process_details(process)
+                .0
+                .is_some_and(|other| same(&other, path))
+        })
+    })
+}
+
 /// The processes with one of these names.
 fn processes(names: &HashSet<String>) -> Result<Vec<u32>> {
     let mut found = Vec::new();
@@ -260,6 +272,16 @@ mod tests {
         );
         assert!(is_vague(Path::new("C:\\Windows\\Explorer.EXE")));
         assert!(!is_vague(Path::new("C:\\a\\Discord.exe")));
+    }
+
+    #[test]
+    fn finds_running_programs_by_their_file() {
+        let ours = std::env::current_exe().unwrap();
+        assert!(is_running(&ours));
+        assert!(!is_running(&ours.with_file_name("other.exe")));
+        assert!(!is_running(
+            &Path::new("C:\\elsewhere").join(ours.file_name().unwrap())
+        ));
     }
 
     #[test]

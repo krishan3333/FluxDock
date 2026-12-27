@@ -2,6 +2,8 @@ import {
   Activity,
   ChartNoAxesColumn,
   ChevronUp,
+  ClipboardList,
+  Coffee,
   EyeOff,
   Layers2,
   Monitor,
@@ -19,6 +21,8 @@ import {
 import { useEffect } from "react";
 import { dock } from "../../services/dock";
 import { system } from "../../services/system";
+import { useIslandStore } from "../../stores/islandStore";
+import { openLauncher } from "../../stores/launcherStore";
 import { type Menu as MenuState, useDockStore } from "../../stores/dockStore";
 import type { DockApp, DockPreferences, TrayApp } from "../../types/ipc";
 import { applicationId } from "../../utils/apps";
@@ -180,6 +184,8 @@ function DockItems({ close }: { close: () => void }) {
   const [preferences, setPreferences] = usePreferences();
   const displays = useDockStore((state) => state.displays);
   const openMenu = useDockStore((state) => state.openMenu);
+  const awake = useIslandStore((state) => state.awake);
+  const keepAwake = useIslandStore((state) => state.keepAwake);
   const anchor = useDockStore((state) => state.menu?.anchor ?? 0);
   return (
     <>
@@ -193,6 +199,9 @@ function DockItems({ close }: { close: () => void }) {
         Settings…
       </MenuItem>
       <EditItem />
+      <MenuItem icon={ClipboardList} onSelect={() => openLauncher("clipboard")}>
+        Clipboard history
+      </MenuItem>
       <MenuSeparator />
       <MenuItem
         icon={MonitorDown}
@@ -213,6 +222,9 @@ function DockItems({ close }: { close: () => void }) {
         Task Manager
       </MenuItem>
       <MenuSeparator />
+      <MenuItem icon={Coffee} checked={awake} onSelect={() => keepAwake(!awake)}>
+        Keep awake
+      </MenuItem>
       <MenuItem
         icon={Layers2}
         checked={preferences.alwaysOnTop}
