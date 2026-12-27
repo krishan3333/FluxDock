@@ -7,6 +7,7 @@ import {
   Coffee,
   FolderSearch,
   Globe,
+  Inbox,
   Info,
   ListTodo,
   Lock,
@@ -16,6 +17,7 @@ import {
   Move,
   Power,
   RotateCw,
+  Scissors,
   Settings,
   Settings2,
   Sun,
@@ -58,6 +60,10 @@ function iconOf(action: Action): LucideIcon {
       return CalendarDays;
     case "explain":
       return Info;
+    case "shelf":
+      return Inbox;
+    case "screenshot":
+      return Scissors;
     case "showDesktop":
       return MonitorDown;
     case "editDock":

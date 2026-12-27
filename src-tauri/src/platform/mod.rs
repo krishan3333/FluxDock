@@ -11,6 +11,7 @@ pub mod brightness;
 pub mod clipboard;
 pub mod clock;
 mod com;
+pub mod drop_target;
 mod enumerate;
 mod fullscreen;
 pub mod hit_test;

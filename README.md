@@ -86,6 +86,8 @@ These features are in the source code and will be in the next release. To use th
 - **Weather.** See the temperature on the dock, and click it for the next hours and days. It is off until you turn it on in **Settings → Widgets** and pick a city. Only the city you type and its rounded coordinates go to [Open-Meteo.com](https://open-meteo.com/), which sees your IP address, as any website does. FluxDock asks at most every 30 minutes, while the widget is on screen. Weather data by Open-Meteo.com ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Places come from [GeoNames](https://www.geonames.org/).
 - **Windows notifications.** See who wrote and the first line in the center pill, and click it to open the app. It is off until you turn it on in **Settings → Widgets**, and notifications must be on in Windows too. It stays quiet during games, fullscreen apps and Do not disturb. Notifications are kept in memory only, never saved or sent. This has not yet been tried with a real notification, because they are switched off on the development PC.
 - **To-dos and reminders.** Type `todo buy milk` or `remind me in 20 min to stretch` in the launcher, and see how the time was understood before you press <kbd>Enter</kbd>. A reminder that is due waits in the center pill until you choose **Done** or **Snooze 10 min**. Reminders you missed while the computer was off or asleep appear when it is back. Click the clock for the list and a calendar. They are saved on this computer only, encrypted for your Windows account. The sound of a reminder also plays during a fullscreen game, while the dock stays hidden.
+- **File shelf.** Drop files or folders on the dock to keep them at hand, then open, show, copy or remove them. The files themselves are never moved or changed. The shelf empties when FluxDock closes. Files cannot be dragged back out yet.
+- **Screenshots.** Type `screenshot` in the launcher to capture an area or a window with Windows' own Snipping Tool.
 
 ## Restore the Windows taskbar
 
@@ -118,7 +120,7 @@ npm test
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-The Windows integration tests run separately. They read the desktop wallpaper, check wireless radios and nearby networks, toggle a temporary startup entry, briefly register test shortcuts, list the sound devices, change the brightness of a built-in screen by 1% and back, ask Open-Meteo.com for the weather in London, count your notifications, put a silent one of their own into the notification center for a moment (this one fails while notifications are off in Windows), and test the clipboard in a separate Windows session space that leaves yours alone.
+The Windows integration tests run separately. They read the desktop wallpaper, check wireless radios and nearby networks, toggle a temporary startup entry, briefly register test shortcuts, list the sound devices, change the brightness of a built-in screen by 1% and back, ask Open-Meteo.com for the weather in London, count your notifications, put a silent one of their own into the notification center for a moment (this one fails while notifications are off in Windows), drag a sample file on a hidden desktop, and test the clipboard in a separate Windows session space that leaves yours alone.
 
 ```powershell
 cargo test --manifest-path src-tauri/Cargo.toml -- --ignored

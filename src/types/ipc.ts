@@ -175,6 +175,17 @@ export type TodoAction =
   | { kind: "remove"; id: number }
   | { kind: "clearDone" };
 
+/** A file or folder the user put aside. */
+export interface ShelfItem {
+  id: number;
+  name: string;
+  /** Where it is; empty for a whole drive. */
+  folder: string;
+  kind: "file" | "folder" | "missing";
+}
+
+export type Screenshot = "area" | "window";
+
 /** What the desktop around the dock looks like. */
 export interface Surroundings {
   /** Windows uses its light theme for the taskbar. */

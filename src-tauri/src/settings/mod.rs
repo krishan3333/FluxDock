@@ -123,6 +123,64 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
+    /// Everything that version stored, and nothing as it was at first.
+    #[test]
+    fn a_file_from_version_0_1_0_keeps_every_choice() {
+        let old = serde_json::json!({
+            "dock": {
+                "alwaysOnTop": false, "autoHide": true, "hideInFullscreen": false,
+                "alignment": "left", "display": "second", "launcherShortcut": "Ctrl+Win+K",
+                "timerMinutes": 40, "theme": "light", "accentSource": "wallpaper",
+                "accentColor": "#112233", "transparency": 50, "blur": false,
+                "dockLayout": "unified", "appBackground": false, "widgetBackground": false,
+                "islandBackground": false, "controlBackground": false, "indicatorStyle": "dots",
+                "iconShadow": true, "iconSpacing": 8, "cornerRadius": 10, "dockSize": 60,
+                "iconSize": 36, "bottomMargin": 6, "animationSpeed": 150, "springiness": 10,
+                "magnification": false, "magnificationScale": 140, "reduceMotion": true,
+                "widgets": ["volume", "cpu"],
+                "island": { "enabled": false, "media": false, "volume": false,
+                    "microphone": false, "battery": false },
+                "tray": false,
+                "places": { "left": ["volume"], "center": ["cpu", "memory", "network", "battery",
+                    "clock", "island", "launcher", "apps", "tray"], "right": ["controls"] },
+                "launcherButton": false, "runningApps": false, "groupWindows": false,
+                "performanceMode": true,
+            },
+            "pinned": [{ "id": "exe:c:\\a.exe", "name": "A", "target": { "kind": "executable", "value": "C:\\a.exe" } }],
+            "excluded": [], "recent": ["exe:c:\\a.exe"],
+        });
+        let (directory, store) = store("0.1.0");
+        fs::write(directory.join("preferences.json"), old.to_string()).unwrap();
+        let read = store.load();
+        let now = serde_json::to_value(&read).unwrap();
+        assert_eq!(now["pinned"], old["pinned"]);
+        assert_eq!(now["recent"], old["recent"]);
+        for (name, value) in old["dock"].as_object().unwrap() {
+            match name.as_str() {
+                // These have grown since, by parts that are off.
+                "island" => {
+                    for (part, shown) in value.as_object().unwrap() {
+                        assert_eq!(&now["dock"]["island"][part], shown, "{part}");
+                    }
+                }
+                "places" => {
+                    let mut places = now["dock"]["places"].clone();
+                    for side in ["left", "center", "right"] {
+                        let side = places[side].as_array_mut().unwrap();
+                        side.retain(|piece| piece != "weather");
+                    }
+                    assert_eq!(&places, value);
+                }
+                _ => assert_eq!(&now["dock"][name], value, "{name}"),
+            }
+        }
+        // Whatever reads private things or uses the internet stays off.
+        assert!(!read.dock.island.notifications && !read.dock.clipboard);
+        assert!(read.dock.weather_place.is_none());
+        assert!(!read.dock.widgets.contains(&Widget::Weather));
+        fs::remove_dir_all(directory).unwrap();
+    }
+
     #[test]
     fn missing_fields_use_defaults() {
         let parsed: Preferences =

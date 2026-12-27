@@ -24,7 +24,7 @@ function open(target: HTMLElement) {
 
 /**
  * Holding a file over an icon or a preview brings that window forward, so that the
- * file can be dropped there. The dock itself takes nothing.
+ * file can be dropped there. Dropped on the dock itself, it goes to the shelf.
  */
 export function useDragSwitch() {
   useEffect(() => {
@@ -50,14 +50,13 @@ export function useDragSwitch() {
       keep(false);
     };
     const stops = [
-      on("tauri://drag-over", ({ position }) => {
+      on("dock:files-over", ({ x, y }) => {
         const scale = window.devicePixelRatio;
-        const under = document.elementFromPoint(position.x / scale, position.y / scale);
+        const under = document.elementFromPoint(x / scale, y / scale);
         aim(under?.closest<HTMLElement>("[data-app], [data-window]") ?? null);
         keep(!!current || !!under?.closest("[data-previews]"));
       }),
-      on("tauri://drag-leave", leave),
-      on("tauri://drag-drop", leave),
+      on("dock:files-left", leave),
     ];
     return () => {
       clearTimeout(timer);

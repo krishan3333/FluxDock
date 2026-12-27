@@ -27,8 +27,9 @@ use windows::{
                 VK_MENU, VK_RETURN, VK_RWIN, VK_SHIFT, VK_V,
             },
             Shell::{
-                IShellDispatch4, Shell, ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC,
-                SHELLEXECUTEINFOW,
+                Common::ITEMIDLIST, ILFree, IShellDispatch4, SHOpenFolderAndSelectItems,
+                SHParseDisplayName, Shell, ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_IDLIST,
+                SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
             },
             WindowsAndMessaging::{
                 AllowSetForegroundWindow, GetForegroundWindow, GetLastActivePopup, IsIconic,
@@ -197,6 +198,66 @@ pub fn launch(target: &LaunchTarget, elevated: bool) -> Result<()> {
     open(&file, directory, elevated)
 }
 
+/// Opens the folder it is in, with it selected.
+pub fn show_in_folder(path: &Path) -> Result<()> {
+    with_item(path, |item| unsafe {
+        Ok(SHOpenFolderAndSelectItems(item, None, 0)?)
+    })
+}
+
+/// Opens exactly this file or folder, as a double-click in File Explorer would.
+/// From its path alone, Windows may start `Setup.exe` in place of `Setup`.
+pub fn open_item(path: &Path) -> Result<()> {
+    let directory = path.parent().map(HSTRING::from);
+    with_item(path, |item| {
+        execute(SHELLEXECUTEINFOW {
+            fMask: SEE_MASK_IDLIST,
+            lpIDList: item.cast_mut().cast(),
+            lpDirectory: directory
+                .as_ref()
+                .map_or(PCWSTR::null(), |directory| PCWSTR(directory.as_ptr())),
+            ..Default::default()
+        })
+    })
+}
+
+/// Fails if it does not exist.
+fn with_item(path: &Path, action: impl FnOnce(*const ITEMIDLIST) -> Result<()>) -> Result<()> {
+    let _com = ComGuard::new();
+    let mut item = std::ptr::null_mut();
+    unsafe {
+        SHParseDisplayName(&HSTRING::from(path), None, &mut item, 0, None)?;
+        let result = action(item);
+        ILFree(Some(item));
+        result
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Screenshot {
+    Area,
+    Window,
+}
+
+/// Lets Windows' own Snipping Tool take it. The user can still change to the
+/// whole screen there; the protocol has no way to begin with that.
+/// See learn.microsoft.com/windows/apps/develop/launch/launch-snipping-tool
+pub fn screenshot(kind: Screenshot) -> Result<()> {
+    open(&HSTRING::from(snip_address(kind)), None, false)
+}
+
+fn snip_address(kind: Screenshot) -> String {
+    let mode = match kind {
+        Screenshot::Area => "rectangle",
+        Screenshot::Window => "window",
+    };
+    format!(
+        "ms-screenclip://capture/image?{mode}&enabledModes=SnippingAllModes&auto-save\
+         &user-agent=FluxDock"
+    )
+}
+
 /// Parts of Windows the widgets and the launcher lead to.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -317,9 +378,7 @@ pub fn open_file(path: &Path) -> Result<()> {
 
 fn open(file: &HSTRING, directory: Option<HSTRING>, elevated: bool) -> Result<()> {
     let _com = ComGuard::new();
-    let mut info = SHELLEXECUTEINFOW {
-        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+    execute(SHELLEXECUTEINFOW {
         lpVerb: if elevated {
             w!("runas")
         } else {
@@ -329,9 +388,14 @@ fn open(file: &HSTRING, directory: Option<HSTRING>, elevated: bool) -> Result<()
         lpDirectory: directory
             .as_ref()
             .map_or(PCWSTR::null(), |directory| PCWSTR(directory.as_ptr())),
-        nShow: SW_SHOWNORMAL.0,
         ..Default::default()
-    };
+    })
+}
+
+fn execute(mut info: SHELLEXECUTEINFOW) -> Result<()> {
+    info.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+    info.fMask |= SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    info.nShow = SW_SHOWNORMAL.0;
     match unsafe { ShellExecuteExW(&mut info) } {
         // The user declined the administrator prompt.
         Err(error) if error == NativeError::from(ERROR_CANCELLED) => Ok(()),
@@ -342,6 +406,40 @@ fn open(file: &HSTRING, directory: Option<HSTRING>, elevated: bool) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asks_for_one_kind_of_screenshot() {
+        assert_eq!(
+            snip_address(Screenshot::Window),
+            "ms-screenclip://capture/image?window&enabledModes=SnippingAllModes&auto-save\
+             &user-agent=FluxDock"
+        );
+        assert!(snip_address(Screenshot::Area).contains("?rectangle&"));
+    }
+
+    #[test]
+    fn opens_nothing_but_the_very_item() {
+        let folder = std::env::temp_dir().join(format!("fluxdock open {}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let name = "it's 100% (odd) & ^new";
+        let program = folder.join(format!("{name}.cmd"));
+        std::fs::write(&program, "@echo x> ran.txt\r\n").unwrap();
+        let ran = folder.join("ran.txt");
+        let wait = |tries: u32| {
+            (0..tries).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(40));
+                ran.exists()
+            })
+        };
+        assert!(open_item(&folder.join(name)).is_err());
+        assert!(!wait(50));
+        // In its own folder, as in File Explorer.
+        open_item(&program).unwrap();
+        // A busy computer may take a while to start it.
+        assert!(wait(500));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn ends_a_process() {

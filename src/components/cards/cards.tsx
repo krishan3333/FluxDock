@@ -11,6 +11,7 @@ import { BrightnessRow } from "./BrightnessRow";
 import { Bar, Card, CardLinks } from "./Card";
 import { ClockCard } from "./ClockCard";
 import { NetworkCard } from "./NetworkCard";
+import { ShelfCard } from "./ShelfCard";
 import { TrayCard } from "./TrayCard";
 import { VolumeCard } from "./VolumeCard";
 import { WeatherCard } from "./WeatherCard";
@@ -23,6 +24,7 @@ const CARDS: Record<CardKind, { label: string; width?: number; Content: () => Re
   clock: { label: "Calendar and to-dos", width: 604, Content: ClockCard },
   weather: { label: "Weather", Content: WeatherCard },
   tray: { label: "App tray", Content: TrayCard },
+  shelf: { label: "File shelf", Content: ShelfCard },
 };
 
 interface WidgetCardProps {
