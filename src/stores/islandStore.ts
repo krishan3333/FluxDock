@@ -2,16 +2,18 @@ import { create } from "zustand";
 import { on } from "../services/dock";
 import { island } from "../services/island";
 import { useDockStore } from "./dockStore";
-import type { Battery, FocusTimer, InUse, Media, MediaAction, Notice, Notices, TimerAction, Volume } from "../types/ipc";
+import type { Battery, FocusTimer, InUse, Media, MediaAction, Notice, Notices, SoonEvent, TimerAction, Volume } from "../types/ipc";
 import { type Glance, newlyInUse } from "../utils/island";
 
-const GLANCE_MS: Record<Glance, number> = { volume: 1800, inUse: 4000, microphone: 2200, battery: 4500, notifications: 6000 };
+const GLANCE_MS: Record<Glance, number> = { volume: 1800, inUse: 4000, microphone: 2200, battery: 4500, notifications: 6000, event: 20_000 };
 /** How long news stays after the pointer leaves it. */
 const RELEASE_MS = 900;
 /** How long a paused song stays before the island comes to rest. */
 const LISTENING_MS = 10_000;
 /** Reports that arrive this soon after a local change may already be stale. */
 const SETTLE_MS = 200;
+/** A player that has not moved by then will not. */
+const SEEK_MS = 2000;
 
 interface IslandStore {
   volume: Volume | null;
@@ -28,6 +30,8 @@ interface IslandStore {
   notices: Notice[];
   /** The program of a notification that could not be opened. */
   unopened: string | null;
+  /** An event that begins soon. */
+  soon: SoonEvent | null;
   timer: FocusTimer;
   timerAt: number;
   glances: Glance[];
@@ -39,6 +43,8 @@ interface IslandStore {
   setVolume: (level: number) => void;
   setMuted: (muted: boolean) => void;
   controlMedia: (action: MediaAction) => void;
+  /** Goes on playing from there, in milliseconds. */
+  seek: (positionMs: number) => void;
   controlTimer: (action: TimerAction) => void;
   keepAwake: (on: boolean) => void;
   openNotice: (notice: Notice) => void;
@@ -60,6 +66,7 @@ export const useIslandStore = create<IslandStore>()((set, get) => ({
   artwork: null,
   notices: [],
   unopened: null,
+  soon: null,
   timer: { phase: "idle", durationMs: 0, remainingMs: 0 },
   timerAt: 0,
   glances: [],
@@ -92,6 +99,16 @@ export const useIslandStore = create<IslandStore>()((set, get) => ({
   },
 
   controlMedia: (action) => report(island.controlMedia(action)),
+  seek: (positionMs) => {
+    const { media } = get();
+    if (!media?.canSeek) return;
+    const position = Math.round(Math.max(0, Math.min(media.durationMs ?? Infinity, positionMs)));
+    set({ media: { ...media, positionMs: position }, mediaAt: performance.now() });
+    clearTimeout(seeking);
+    // It says nothing when it does not follow.
+    seeking = setTimeout(() => void island.state().then(({ media }) => showMedia(media), () => {}), SEEK_MS);
+    report(island.controlMedia({ seek: position }));
+  },
   controlTimer: (action) => report(island.controlTimer(action)),
   keepAwake: (on) => report(island.keepAwake(on)),
 
@@ -183,6 +200,9 @@ function glance(kind: Glance) {
   if (!held) expire(kind, GLANCE_MS[kind]);
 }
 
+/** The user has seen it. */
+export const dismissEvent = () => dropGlance("event");
+
 export function holdGlances(hold: boolean) {
   if (held === hold) return;
   held = hold;
@@ -194,11 +214,13 @@ export function holdGlances(hold: boolean) {
 
 // Media
 
+let seeking: ReturnType<typeof setTimeout> | undefined;
 let listeningTimeout: ReturnType<typeof setTimeout> | undefined;
 
 function showMedia(media: Media | null) {
   const { media: previous, listening } = getState();
   clearTimeout(listeningTimeout);
+  clearTimeout(seeking);
   if (listening && !media?.playing) {
     listeningTimeout = setTimeout(() => setState({ listening: false }), LISTENING_MS);
   }
@@ -303,6 +325,10 @@ export async function connectIsland(): Promise<void> {
     on("island:notifications", showNotices),
     on("island:media", showMedia),
     on("island:timer", showTimer),
+    on("calendar:soon", (soon) => {
+      setState({ soon });
+      glance("event");
+    }),
     on("dock:visibility", (visible) => setState({ visible })),
     on("dock:pressed-outside", () => getState().setExpanded(false)),
     on("dock:pointer-left", () => holdGlances(false)),

@@ -5,6 +5,7 @@ use serde_json::{Map, Value};
 
 use super::places::Places;
 use crate::{
+    assistants::Assistant,
     screen_time::KeepTime,
     system::Widget,
     weather::{TemperatureUnit, WeatherPlace},
@@ -182,6 +183,15 @@ pub struct DockPreferences {
     /// Counts how long each application is used. Off until the user asks for it.
     pub screen_time: bool,
     pub screen_time_keep: KeepTime,
+    /// Asks LRCLIB for the words of what plays. Off until the user wants them.
+    pub lyrics: bool,
+    /// Shows the line being sung in the island, while `lyrics` is on.
+    pub lyrics_on_island: bool,
+    /// Tells of events ten minutes before they begin.
+    pub calendar_reminders: bool,
+    /// Assistants that were moved come first, in this order.
+    pub assistant_order: Vec<Assistant>,
+    pub hidden_assistants: Vec<Assistant>,
 
     // Applications
     pub launcher_button: bool,
@@ -243,6 +253,11 @@ impl Default for DockPreferences {
             hidden_tabs: Vec::new(),
             screen_time: false,
             screen_time_keep: KeepTime::TwoWeeks,
+            lyrics: false,
+            lyrics_on_island: false,
+            calendar_reminders: true,
+            assistant_order: Vec::new(),
+            hidden_assistants: Vec::new(),
             launcher_button: true,
             running_apps: true,
             group_windows: true,
@@ -300,6 +315,14 @@ impl DockPreferences {
             seen.push(*widget);
             new
         });
+        for list in [&mut self.assistant_order, &mut self.hidden_assistants] {
+            let mut seen = Vec::new();
+            list.retain(|assistant| {
+                let new = !seen.contains(assistant);
+                seen.push(*assistant);
+                new
+            });
+        }
         self.places.tidy();
         self.weather_place = self.weather_place.and_then(WeatherPlace::checked);
         self
@@ -544,6 +567,18 @@ mod tests {
         let chosen = read(json!({ "screenTime": true, "screenTimeKeep": "twoYears" }));
         assert!(chosen.screen_time);
         assert_eq!(chosen.screen_time_keep, KeepTime::TwoYears);
+    }
+
+    #[test]
+    fn assistants_are_listed_once_and_lyrics_stay_off() {
+        let stored =
+            json!({ "assistantOrder": ["grok", "claude", "grok"], "lyricsOnIsland": true });
+        let read = lenient(stored).unwrap();
+        assert_eq!(read.assistant_order, [Assistant::Grok, Assistant::Claude]);
+        assert!(read.lyrics_on_island && !read.lyrics);
+        // One this version does not know costs the order, and nothing else.
+        let read = lenient(json!({ "assistantOrder": ["new"], "lyrics": true })).unwrap();
+        assert!(read.assistant_order.is_empty() && read.lyrics);
     }
 
     #[test]

@@ -46,9 +46,9 @@ pub enum Error {
     DriveSilent,
     #[error("That address cannot be opened")]
     Address,
-    #[error("The weather service could not be reached")]
+    #[error("The service could not be reached")]
     Unreachable,
-    #[error("The weather service gave no usable answer")]
+    #[error("The service gave no usable answer")]
     BadAnswer,
     #[error("Turn on the weather first")]
     WeatherOff,
@@ -56,7 +56,7 @@ pub enum Error {
     PlaceName,
     /// In words for the user already.
     #[error("{0}")]
-    Explained(&'static str),
+    Told(&'static str),
 }
 
 /// Commands report errors to the UI as plain text.

@@ -99,12 +99,14 @@ const label = ({ name, version, license }) => `${name} ${version} (${license ?? 
 const sections = [...users].map(
   ([text, items]) => `${line}\n${items.map(label).join("\n")}\n${line}\n\n${text}\n`,
 );
+const LOBE_ICONS = PIXELPERCH.replace(/^Copyright .*$/m, "Copyright (c) 2023 LobeHub");
 writeFileSync(
   join(root, "THIRD-PARTY-NOTICES.txt"),
   [
     "FluxDock includes the software listed here, under the licences that follow.\n" +
       "All of it but PixelPerch is unchanged. Its source code is at https://crates.io and https://www.npmjs.com.\n",
     `${line}\nPixelPerch (MIT), parts of which were adapted: https://github.com/Rover1218/PixelPerch\n${line}\n\n${PIXELPERCH}\n`,
+    `${line}\nLobe Icons (MIT), the logos of the assistants: https://github.com/lobehub/lobe-icons\nThe logos belong to their owners and only point to their services.\n${line}\n\n${LOBE_ICONS}\n`,
     ...sections,
     `${line}\nPublished without a licence file, under the licence named here\n${line}\n\n${silent.map(label).join("\n")}\n`,
   ].join("\n"),

@@ -7,9 +7,7 @@
 mod list;
 
 use std::{
-    fs,
-    io::{self, Write},
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     thread,
     time::Duration,
@@ -22,8 +20,11 @@ pub use list::{LocalTime, TodoAction, TodoView};
 
 use crate::{
     events,
-    platform::{audio, clock, secret},
-    utils::{Error, Result},
+    platform::{audio, clock},
+    utils::{
+        sealed::{Opened, Sealed},
+        Result,
+    },
 };
 use list::List;
 
@@ -40,8 +41,7 @@ pub struct TodosView {
 struct Live {
     list: List,
     problem: Option<&'static str>,
-    /// An earlier list that cannot be read is still where this one belongs.
-    in_the_way: bool,
+    file: Sealed,
 }
 
 impl Live {
@@ -57,7 +57,6 @@ impl Live {
 type Tell = Box<dyn Fn(&TodosView, bool) + Send + Sync>;
 
 struct Shared {
-    path: PathBuf,
     live: Mutex<Live>,
     changed: Condvar,
     /// The list is locked meanwhile, so that nobody hears of changes in the
@@ -97,8 +96,7 @@ impl Todos {
         tell: impl Fn(&TodosView, bool) + Send + Sync + 'static,
     ) -> Result<Self> {
         let shared = Arc::new(Shared {
-            live: Mutex::new(load(&path)),
-            path,
+            live: Mutex::new(load(path)),
             changed: Condvar::new(),
             tell: Box::new(tell),
         });
@@ -118,11 +116,7 @@ impl Todos {
         let mut live = self.0.live();
         let mut next = live.list.clone();
         next.apply(action, clock::now(), clock::from_local)?;
-        if live.in_the_way {
-            set_aside(&self.0.path)?;
-            live.in_the_way = false;
-        }
-        self.0.save(&next)?;
+        save(&mut live.file, &next)?;
         live.list = next;
         live.problem = None;
         self.0.changed.notify_one();
@@ -142,7 +136,8 @@ impl Shared {
             let now = clock::now();
             if live.list.ring(now, clock::from_local) {
                 // It rings all the same; at worst it does so again next time.
-                if let Err(error) = self.save(&live.list) {
+                let Live { list, file, .. } = &mut *live;
+                if let Err(error) = save(file, list) {
                     log::error!("Could not save the to-do list: {error}");
                 }
                 (self.tell)(&live.view(), true);
@@ -158,90 +153,39 @@ impl Shared {
             };
         }
     }
-
-    /// Writes to a temporary file first so a crash cannot truncate the original.
-    fn save(&self, list: &List) -> Result<()> {
-        if list.is_empty() {
-            return match fs::remove_file(&self.path) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
-                _ => Ok(()),
-            };
-        }
-        if let Some(directory) = self.path.parent() {
-            fs::create_dir_all(directory)?;
-        }
-        let temporary = self.path.with_extension("tmp");
-        let mut file = fs::File::create(&temporary)?;
-        file.write_all(&secret::protect(&serde_json::to_vec(list)?)?)?;
-        // Otherwise a power cut could leave the new name with nothing in it.
-        file.sync_all()?;
-        drop(file);
-        Ok(fs::rename(&temporary, &self.path)?)
-    }
 }
 
-/// Keeps a list that cannot be read, next to any that were kept before.
-fn set_aside(path: &Path) -> io::Result<()> {
-    let free = (1..)
-        .map(|number| match number {
-            1 => path.with_extension("damaged.bin"),
-            _ => path.with_extension(format!("damaged-{number}.bin")),
-        })
-        .find(|name| !name.exists());
-    match fs::rename(path, free.unwrap_or_default()) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
-}
-
-/// Virus scanners and backups may hold a file for a moment.
-fn read_patiently(path: &Path) -> io::Result<Vec<u8>> {
-    for _ in 0..5 {
-        match fs::read(path) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                thread::sleep(Duration::from_millis(50));
-            }
-            result => return result,
-        }
-    }
-    fs::read(path)
+fn save(file: &mut Sealed, list: &List) -> Result<()> {
+    file.save((!list.is_empty()).then_some(list))
 }
 
 /// An unreadable list is set aside, and the user is told.
-fn load(path: &Path) -> Live {
-    let read = || -> Result<List> {
-        let data = secret::unprotect(&read_patiently(path)?)?;
-        // The error itself may quote what the user wrote.
-        let unknown = |_| io::Error::new(io::ErrorKind::InvalidData, "its format is not known");
-        Ok(serde_json::from_slice(&data).map_err(unknown)?)
+fn load(path: PathBuf) -> Live {
+    let (file, opened) = Sealed::open(path, "to-do list");
+    let problem = matches!(opened, Opened::Unreadable)
+        .then_some("Your earlier to-do list could not be read, so this is a new one");
+    let list = match opened {
+        Opened::Read(list) => list,
+        _ => List::default(),
     };
-    let mut live = Live {
-        list: List::default(),
-        problem: None,
-        in_the_way: false,
-    };
-    match read() {
-        Ok(list) => live.list = list,
-        Err(Error::Io(error)) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => {
-            log::error!("The to-do list could not be read and is set aside: {error}");
-            if let Err(error) = set_aside(path) {
-                log::error!("Could not set the to-do list aside: {error}");
-                live.in_the_way = true;
-            }
-            live.problem = Some("Your earlier to-do list could not be read, so this is a new one");
-        }
+    Live {
+        list,
+        problem,
+        file,
     }
-    live
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+    use std::{
+        fs,
+        sync::mpsc::{self, Receiver, RecvTimeoutError},
+    };
 
     use list::When;
 
     use super::*;
+    use crate::platform::secret;
 
     const SOON: Duration = Duration::from_secs(5);
     const QUIET: Duration = Duration::from_millis(200);

@@ -14,11 +14,13 @@ use tauri::{ipc::Response, AppHandle, Manager, State};
 use crate::{
     activity,
     applications::{primary_action, DockSnapshot, LaunchTarget, LauncherApp, PrimaryAction},
+    calendar,
     clipboard::{ClipView, Clipboard, Content},
     dock::{refresh_surroundings, window, DockState, OpenWindow, PreferenceSnapshot, Surroundings},
     events::{self, DisplayView},
     files::Files,
     island::{Island, IslandView, MediaAction, TimerAction},
+    music::Lyrics,
     notifications::{self, Access, NoticesView, Notifications},
     platform::{
         actions::{self, PowerAction, Screenshot, SystemPage},
@@ -193,7 +195,12 @@ pub fn open_tray_app(
     show_app(&state, &watcher, &id, target)
 }
 
-fn show_app(state: &DockState, watcher: &Watcher, id: &str, target: LaunchTarget) -> Result<()> {
+pub fn show_app(
+    state: &DockState,
+    watcher: &Watcher,
+    id: &str,
+    target: LaunchTarget,
+) -> Result<()> {
     match state.window_of(id) {
         Some(handle) => bring_forward(*watcher, handle),
         None => launch(id, target, false),
@@ -342,6 +349,12 @@ pub fn change_preferences(
     }
     if new.screen_time != old.screen_time {
         screen_time::set_active(app, new.screen_time);
+    }
+    if new.calendar_reminders && !old.calendar_reminders {
+        calendar::recheck(app);
+    }
+    if old.lyrics && !new.lyrics {
+        app.state::<Lyrics>().forget();
     }
     if new.weather_place != old.weather_place {
         weather::set_place(app, new.weather_place.as_ref());

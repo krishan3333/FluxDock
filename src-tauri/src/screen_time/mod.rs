@@ -223,7 +223,7 @@ impl ScreenTime {
     fn view(&self, chart: Span, totals: &[Span]) -> Result<ScreenTimeView> {
         let too_long = |(from, to): &Span| to.saturating_sub(*from) > LONGEST_SPAN;
         if too_long(&chart) || totals.len() > 4 || totals.iter().any(too_long) {
-            return Err(Error::Explained("That is too long to look at"));
+            return Err(Error::Told("That is too long to look at"));
         }
         let (today, minute) = today();
         let spans = || totals.iter().chain([&chart]);

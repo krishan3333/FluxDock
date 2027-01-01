@@ -20,7 +20,7 @@ export function useAutoHide(): boolean {
   const attention = useDockStore((state) => state.apps.some((app) => app.attention));
   const reminding = useTodoStore((state) => ringingTodo(state) !== undefined);
   const expanded = useIslandStore((state) => state.expanded);
-  const noticed = useIslandStore((state) => state.glances.includes("notifications"));
+  const noticed = useIslandStore((state) => state.glances.includes("notifications") || state.glances.includes("event"));
   const receiving = useShelfStore((state) => state.receiving);
   const tucked = useDockStore((state) => state.tucked);
   const [near, setNear] = useState(false);

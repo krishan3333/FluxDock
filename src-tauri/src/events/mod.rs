@@ -5,6 +5,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{
     applications::{DockSnapshot, LauncherApp},
+    calendar::SoonView,
     clipboard::ClipView,
     dock::{DockState, PreferenceSnapshot, Surroundings},
     island::{Battery, InUse, MediaView, TimerView, Volume},
@@ -219,6 +220,21 @@ pub fn level(app: &AppHandle, level: f32) {
 
 pub fn media(app: &AppHandle, media: Option<MediaView>) {
     emit(app, "island:media", media);
+}
+
+/// Another program began or stopped to play. Whoever shows them asks for them.
+pub fn media_sources(app: &AppHandle) {
+    emit(app, "music:sources", ());
+}
+
+/// Events of the calendars the user follows were added, changed or removed.
+pub fn calendars(app: &AppHandle) {
+    emit(app, "calendar:changed", ());
+}
+
+/// An event begins soon.
+pub fn event_soon(app: &AppHandle, event: &SoonView) {
+    emit(app, "calendar:soon", event);
 }
 
 pub fn battery(app: &AppHandle, battery: Battery) {

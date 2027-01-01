@@ -18,6 +18,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::{
+    notes,
     platform::{
         clock,
         file_dialog::{self, FileKind},
@@ -78,7 +79,7 @@ const PARTS: &[Part] = &[
         file: "notes.bin",
         folder: Folder::Data,
         secret: true,
-        check: |data| serde_json::from_slice::<serde::de::IgnoredAny>(data).is_ok(),
+        check: notes::is_list,
     },
 ];
 
@@ -175,7 +176,7 @@ pub fn restore_backup(app: AppHandle, chosen: State<Chosen>) -> Result<()> {
         chosen.take()
     };
     let Some(backup) = backup else {
-        return Err(Error::Explained("Choose a backup first"));
+        return Err(Error::Told("Choose a backup first"));
     };
     files::stage(&Folders::of(&app)?, backup)?;
     log::info!("Restarting to restore a backup");

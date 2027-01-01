@@ -2,13 +2,17 @@
 
 mod activity;
 mod applications;
+mod assistants;
 mod backup;
+mod calendar;
 mod clipboard;
 mod commands;
 mod dock;
 mod events;
 mod files;
 mod island;
+mod music;
+mod notes;
 mod notifications;
 mod platform;
 mod screen_time;
@@ -131,6 +135,20 @@ pub fn run() {
             commands::new_apps,
             commands::open_windows,
             commands::shortcut_held,
+            assistants::ask_assistant,
+            calendar::calendars,
+            calendar::calendar_events,
+            calendar::add_calendar,
+            calendar::change_calendar,
+            calendar::remove_calendar,
+            music::media_sources,
+            music::choose_media_source,
+            music::show_media_source,
+            music::lyrics,
+            notes::notes,
+            notes::write_note,
+            notes::remove_note,
+            notes::restore_note,
             commands::restart_app,
             commands::quit_app,
             screen_time::screen_time,
@@ -187,6 +205,9 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     todos::start(app)?;
     app.manage(activity::Activity::default());
     screen_time::start(app)?; // Before the watcher, which reports to it.
+    app.manage(music::Lyrics::default());
+    notes::start(app)?;
+    calendar::start(app)?;
 
     // Watching starts before the window exists so its first snapshot is ready
     // by the time the UI asks for it.
@@ -271,11 +292,13 @@ fn on_shell_event(app: &AppHandle, event: ShellEvent) {
         ShellEvent::Resumed => {
             island::with(app, |island| island.timer.recheck());
             todos::recheck(app);
+            calendar::recheck(app);
             events::clock(app);
             refresh_surroundings(app); // A slideshow may have moved on.
         }
         ShellEvent::ClockChanged => {
             todos::recheck(app);
+            calendar::recheck(app);
             events::clock(app);
         }
         ShellEvent::Metrics(metrics) => events::metrics(app, metrics),

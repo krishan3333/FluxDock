@@ -25,6 +25,8 @@ import { NotificationRows } from "./NotificationRows";
 import { ReorderList } from "./ReorderList";
 import { DockStyle } from "./DockStyle";
 import { ScreenTimeSettings } from "./ScreenTimeSettings";
+import { CalendarSettings } from "./CalendarSettings";
+import { MusicSettings } from "./MusicSettings";
 import { WeatherSettings } from "./WeatherSettings";
 
 export function General() {
@@ -494,6 +496,8 @@ export function Widgets() {
       </Card>
       <WeatherSettings />
       <ScreenTimeSettings />
+      <CalendarSettings />
+      <MusicSettings />
       <Card title="Dynamic Island">
         <SwitchRow
           title="Show the Dynamic Island"

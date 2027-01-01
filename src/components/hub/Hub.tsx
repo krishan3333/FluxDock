@@ -51,10 +51,13 @@ export function Hub() {
             aria-label="Hub"
             aria-orientation="vertical"
             className="flex flex-1 flex-col gap-1"
+            onPointerDown={(event) => void delete event.currentTarget.dataset.stepping}
             onKeyDown={(event) => {
               const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
               if (!by) return;
               event.preventDefault();
+              // A page must not take the keyboard from someone passing by.
+              event.currentTarget.dataset.stepping = "";
               const next = step(by);
               if (next) list.current?.querySelector<HTMLElement>(`[data-tab="${next.tab}"]`)?.focus();
             }}

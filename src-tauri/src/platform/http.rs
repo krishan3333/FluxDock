@@ -16,19 +16,22 @@ use windows::{
         WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3,
         WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_OPTION_REDIRECT_POLICY,
         WINHTTP_OPTION_REDIRECT_POLICY_NEVER, WINHTTP_OPTION_SECURE_PROTOCOLS,
-        WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+        WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_LOCATION, WINHTTP_QUERY_STATUS_CODE,
     },
 };
 
 use crate::utils::{Error, Result};
 
 /// Says nothing about the user, the computer or this program.
-const USER_AGENT: PCWSTR = w!("desktop-weather/1.0");
+const USER_AGENT: PCWSTR = w!("desktop-app/1.0");
 /// For each step: finding the server, connecting, sending and every read.
 const STEP_MS: i32 = 10_000;
 /// For the answer as a whole, however slowly it trickles in.
 const PATIENCE: Duration = Duration::from_secs(20);
 const OK: u32 = 200;
+/// How often a server may say that something is elsewhere.
+const MOST_MOVES: usize = 3;
+const LONGEST_ADDRESS: usize = 4096;
 
 /// Closes itself. Requests must go before their connection and session, which
 /// happens by itself when they are made in that order.
@@ -57,6 +60,91 @@ impl Drop for Handle {
 /// Returns the body of `https://{host}{path}`, or an error if it is longer than
 /// `limit` bytes. Follows no redirects and keeps no cookies. Blocks.
 pub fn get(host: &str, path: &str, limit: usize) -> Result<Vec<u8>> {
+    match ask(host, INTERNET_DEFAULT_HTTPS_PORT, path, limit)? {
+        Answer::Body(body) => Ok(body),
+        Answer::Elsewhere(_) => {
+            log::warn!("{host} answered with a redirect");
+            Err(Error::BadAnswer)
+        }
+    }
+}
+
+/// Like `get`, for an address the user gave. Follows a few redirects, to
+/// https only. The address may be a secret, so it is never written to the log.
+pub fn get_address(address: &str, limit: usize) -> Result<Vec<u8>> {
+    let mut at = Address::read(address).ok_or(Error::Address)?;
+    for _ in 0..=MOST_MOVES {
+        match ask(&at.host, at.port, &at.path, limit)? {
+            Answer::Body(body) => return Ok(body),
+            Answer::Elsewhere(next) => at = at.follow(&next).ok_or(Error::BadAnswer)?,
+        }
+    }
+    log::warn!("{} keeps sending elsewhere", at.host);
+    Err(Error::BadAnswer)
+}
+
+/// The parts of an https address.
+#[derive(Clone, Debug, PartialEq)]
+struct Address {
+    host: String,
+    port: u16,
+    /// With what is asked for, without what is only for a browser.
+    path: String,
+}
+
+impl Address {
+    fn read(text: &str) -> Option<Self> {
+        let scheme = text.get(..8)?;
+        if !scheme.eq_ignore_ascii_case("https://") || text.len() > LONGEST_ADDRESS {
+            return None;
+        }
+        if text.contains(|c: char| c.is_whitespace() || c.is_control()) {
+            return None;
+        }
+        let rest = text[8..].split('#').next()?;
+        let end = rest.find(['/', '?']).unwrap_or(rest.len());
+        let (place, path) = rest.split_at(end);
+        let (host, port) = match place.rsplit_once(':') {
+            Some((host, port)) => (host, port.parse().ok().filter(|port| *port != 0)?),
+            None => (place, INTERNET_DEFAULT_HTTPS_PORT),
+        };
+        // A name and password would be for someone else's eyes.
+        let plain = |c: char| c.is_alphanumeric() || c == '.' || c == '-';
+        if host.is_empty() || !host.chars().all(plain) {
+            return None;
+        }
+        Some(Self {
+            host: host.to_owned(),
+            port,
+            path: if path.starts_with('/') {
+                path.to_owned()
+            } else {
+                format!("/{path}")
+            },
+        })
+    }
+
+    /// Where a redirect from here leads, if that is somewhere safe.
+    fn follow(&self, location: &str) -> Option<Self> {
+        if location.starts_with("//") {
+            Self::read(&format!("https:{location}"))
+        } else if location.starts_with('/') {
+            Some(Self {
+                path: location.split('#').next()?.to_owned(),
+                ..self.clone()
+            })
+        } else {
+            Self::read(location)
+        }
+    }
+}
+
+enum Answer {
+    Body(Vec<u8>),
+    Elsewhere(String),
+}
+
+fn ask(host: &str, port: u16, path: &str, limit: usize) -> Result<Answer> {
     let unreachable = |error: NativeError| {
         // The address is left out, because it says where the user is.
         log::warn!("No answer from {host}: {error}");
@@ -76,12 +164,7 @@ pub fn get(host: &str, path: &str, limit: usize) -> Result<Vec<u8>> {
             WINHTTP_OPTION_SECURE_PROTOCOLS,
             WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3,
         )?;
-        let connection = Handle::new(WinHttpConnect(
-            session.0,
-            &HSTRING::from(host),
-            INTERNET_DEFAULT_HTTPS_PORT,
-            0,
-        ))?;
+        let connection = Handle::new(WinHttpConnect(session.0, &HSTRING::from(host), port, 0))?;
         let request = Handle::new(WinHttpOpenRequest(
             connection.0,
             w!("GET"),
@@ -103,6 +186,11 @@ pub fn get(host: &str, path: &str, limit: usize) -> Result<Vec<u8>> {
         WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(unreachable)?;
 
         let status = status(&request)?;
+        if matches!(status, 301 | 302 | 303 | 307 | 308) {
+            if let Some(next) = location(&request) {
+                return Ok(Answer::Elsewhere(next));
+            }
+        }
         if status != OK {
             log::warn!("{host} answered with status {status}");
             return Err(Error::BadAnswer);
@@ -119,7 +207,7 @@ pub fn get(host: &str, path: &str, limit: usize) -> Result<Vec<u8>> {
             )
             .map_err(unreachable)?;
             if read == 0 {
-                return Ok(body);
+                return Ok(Answer::Body(body));
             }
             body.extend_from_slice(&buffer[..read as usize]);
             if body.len() > limit {
@@ -150,9 +238,70 @@ fn status(request: &Handle) -> Result<u32> {
     Ok(status)
 }
 
+fn location(request: &Handle) -> Option<String> {
+    let mut text = [0u16; LONGEST_ADDRESS];
+    let mut size = size_of_val(&text) as u32;
+    unsafe {
+        WinHttpQueryHeaders(
+            request.0,
+            WINHTTP_QUERY_LOCATION,
+            PCWSTR::null(),
+            Some(text.as_mut_ptr().cast()),
+            &mut size,
+            std::ptr::null_mut(),
+        )
+    }
+    .ok()?;
+    let text = String::from_utf16(&text[..size as usize / 2]).ok()?;
+    Some(text.trim().to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn address(host: &str, port: u16, path: &str) -> Option<Address> {
+        Some(Address {
+            host: host.into(),
+            port,
+            path: path.into(),
+        })
+    }
+
+    #[test]
+    fn only_https_addresses_are_read() {
+        let read = Address::read;
+        assert_eq!(
+            read("https://a.com/b?c=d#e"),
+            address("a.com", 443, "/b?c=d")
+        );
+        assert_eq!(read("HTTPS://a.com"), address("a.com", 443, "/"));
+        assert_eq!(read("https://a.com:8443?x"), address("a.com", 8443, "/?x"));
+        for wrong in [
+            "",
+            "https://",
+            "https:///a",
+            "http://a.com/",
+            "file:///c:/a",
+            "https://me:secret@a.com/",
+            "https://a.com:0/",
+            "https://a.com:99999/",
+            "https://a b.com/",
+            "\u{e9}ttps://a.com/",
+        ] {
+            assert_eq!(read(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn redirects_stay_on_https() {
+        let here = address("a.com", 8443, "/b").unwrap();
+        assert_eq!(here.follow("/c?d"), address("a.com", 8443, "/c?d"));
+        assert_eq!(here.follow("//b.org/c"), address("b.org", 443, "/c"));
+        assert_eq!(here.follow("https://b.org/c"), address("b.org", 443, "/c"));
+        assert_eq!(here.follow("http://b.org/c"), None);
+        assert_eq!(here.follow("c.ics"), None);
+    }
 
     const HOST: &str = "api.open-meteo.com";
     const LONDON: &str = "/v1/forecast?latitude=51.51&longitude=-0.13&current=temperature_2m";

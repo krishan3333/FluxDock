@@ -43,6 +43,7 @@ pub mod selection;
 pub mod startup;
 pub mod theme;
 pub mod thumbnails;
+pub mod time_zones;
 pub mod tray_apps;
 pub mod user;
 pub mod watcher;
