@@ -14,6 +14,7 @@ use std::{
 
 use super::{
     failed,
+    files::patiently,
     formats::{ending_of, Engine, Kind, To},
     Halt, Job, Made, Step, LOCKED, LOOK,
 };
@@ -65,13 +66,9 @@ impl WorkFolder {
 impl Drop for WorkFolder {
     fn drop(&mut self) {
         // A closed Office can hold its files for a moment.
-        for _ in 0..10 {
-            if fs::remove_dir_all(&self.0).is_ok() {
-                return;
-            }
-            thread::sleep(LOOK);
+        if !patiently(|| fs::remove_dir_all(&self.0)) {
+            log::warn!("The folder for converting is still in use");
         }
-        log::warn!("The folder for converting is still in use");
     }
 }
 

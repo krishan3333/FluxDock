@@ -6,9 +6,10 @@ use std::{
     fs::{self, OpenOptions},
     io::{self, ErrorKind, Write},
     path::{Path, PathBuf},
+    thread,
 };
 
-use super::{Job, Made};
+use super::{Job, Made, LOOK};
 
 /// A name in this folder that is free: `a.png`, `a (2).png` and so on.
 fn free_name(folder: &Path, stem: &str, ending: &str) -> PathBuf {
@@ -91,8 +92,25 @@ impl Unfinished {
 
 impl Drop for Unfinished {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
+        let path = &self.0;
+        if !patiently(|| fs::remove_file(path)) {
+            log::warn!("An unfinished file is still in use");
+        }
     }
+}
+
+/// Removes something that whoever made it can hold on to for a moment longer.
+pub fn patiently(remove: impl Fn() -> io::Result<()>) -> bool {
+    const TRIES: usize = 10;
+    (0..TRIES).any(|attempt| {
+        if attempt > 0 {
+            thread::sleep(LOOK);
+        }
+        match remove() {
+            Err(error) => error.kind() == ErrorKind::NotFound,
+            Ok(()) => true,
+        }
+    })
 }
 
 /// Without what Windows does not allow in names: sheets may have any.
