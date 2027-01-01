@@ -1,21 +1,22 @@
+<h1 align="center">FluxDock</h1>
+
+<p align="center">
+  <strong>A free, open-source dock for Windows 11.</strong><br>
+  Find apps and files, switch windows, control your music and take notes from the dock.
+</p>
+
+<p align="center">
+  <a href="https://github.com/krishan3333/FluxDock/releases/download/v0.3.0/FluxDock_0.3.0_x64-setup.exe"><strong>Download FluxDock 0.3.0 for free</strong></a> (Windows 11 x64, unsigned)<br>
+  <a href="#install">Install</a> ·
+  <a href="#new-in-030">New in 0.3.0</a> ·
+  <a href="https://github.com/krishan3333/FluxDock/releases">All releases</a> ·
+  <a href="assets/fluxdock.mp4?raw=true">Watch the 28-second tour</a>
+</p>
+
 <p align="center">
   <a href="assets/fluxdock.mp4?raw=true">
     <img src="assets/fluxdock.webp" width="100%" alt="FluxDock on two Windows desktops. Hovering over Photos reveals two windows. Clicking the playing song opens the music controls and a focus timer.">
   </a>
-</p>
-
-<h1 align="center">FluxDock</h1>
-
-<p align="center">
-  <strong>A floating dock for Windows 11.</strong><br>
-  Switch windows, set reminders, keep files handy and control your music from one row.
-</p>
-
-<p align="center">
-  <a href="assets/fluxdock.mp4?raw=true"><strong>Watch the 28-second tour</strong> (MP4, 6.5 MB)</a><br>
-  <a href="download/FluxDock_0.2.0_x64-setup.exe?raw=true"><strong>Download 0.2.0</strong></a> (unsigned) ·
-  <a href="#install">Install</a> ·
-  <a href="#coming-in-030">Coming in 0.3.0</a>
 </p>
 
 > [!IMPORTANT]
@@ -23,70 +24,74 @@
 
 ## Install
 
-**Windows 11 x64** · **1.85 MB** · **Per-user install**<br>
+**Windows 11 x64** · **2.40 MB** · **Per-user install**<br>
 Windows 10 and ARM devices are untested.
 
 > [!WARNING]
-> The 0.2.0 installer is unsigned. Windows cannot verify the publisher. If Windows blocks it, keep the protection in place and [build from source](#build-from-source) or wait for a signed release.
+> The 0.3.0 installer is unsigned. Windows cannot verify the publisher. If Windows blocks it, keep the protection in place and [build from source](#build-from-source) or wait for a signed release.
 
-Upgrading from 0.1.0? Quit FluxDock from the sliders menu before running the new installer.
+Upgrading? Choose **Quit FluxDock** from the sliders menu before running the new installer.
 
-1. [**Download FluxDock 0.2.0 for Windows x64**](download/FluxDock_0.2.0_x64-setup.exe?raw=true) and run the installer. It downloads Microsoft Edge WebView2 if needed.
+1. [**Download the free Windows x64 installer**](https://github.com/krishan3333/FluxDock/releases/download/v0.3.0/FluxDock_0.3.0_x64-setup.exe) and run `FluxDock_0.3.0_x64-setup.exe`. It downloads Microsoft Edge WebView2 if needed.
 2. Open FluxDock. Press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd>, type an app name and press <kbd>Enter</kbd>.
 3. Right-click its dock icon, choose **Pin to dock**, then drag it into place.
 
 <details>
-<summary>Verify the 0.2.0 installer’s SHA-256</summary>
+<summary>Verify the 0.3.0 installer’s SHA-256</summary>
 
 Run this in PowerShell from the download folder.
 
 ```powershell
-Get-FileHash .\FluxDock_0.2.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\FluxDock_0.3.0_x64-setup.exe -Algorithm SHA256
 ```
 
 Compare the result with the SHA-256 below. A match checks the file contents. It cannot verify the publisher.
 
 ```text
-56c692c9bbc9078cab570c3c3089e74c82ac3afcf46150b5002db3c45ade01a3
+bec5877b7c7383b4aca29cff6835008b97d7f2f8bf462d73a1e9a74e81d2073a
 ```
 
 </details>
 
-## Coming in 0.3.0
+## New in 0.3.0
 
-The code here is ahead of the 0.2.0 download. [Build it from source](#build-from-source) to try what follows.
+Press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> to open the new **Start screen**. Type a file name to search the Windows index, or choose **Hub** to open eight pages of controls and tools.
 
 ![The hub over the desktop, open on its Controls page with sliders for volume and brightness and twelve switches](assets/hub.webp)
 
 ### The hub
 
-Open the **sliders menu → Hub**, or give it a shortcut in **Settings → General → More shortcuts**. Hide the pages you do not need there, too.
+You can also open the Hub from the **sliders menu → Hub**. Assign a shortcut in **Settings → General → More shortcuts** and hide individual pages in **Settings → General → Hub**.
 
 | Page | What it does |
 | --- | --- |
-| **Controls** | Volume, brightness of every screen, Wi-Fi, Bluetooth, Do not disturb, Night light, Dark mode, Energy saver, Airplane mode, hotspot, Nearby sharing, accessibility and projecting. |
-| **Music** | The player in the colours of the cover, with a bar to seek and lyrics that follow the song. |
-| **Notes** | Saved as you type, and encrypted. |
-| **Screen time** | How long you use each app, by day, week, month and year. |
-| **Activity** | What the processor, memory, graphics, disk and network are busy with, and a way to end a program. |
-| **Wallpapers** | Your own pictures, or eight collections from the web, with a new one every day if you like. |
-| **Tools** | Convert pictures, sound, video, PDFs and documents, take screenshots, pick a colour from the screen and copy text out of a picture. |
-| **AI** | Fourteen assistants, one click away in your browser. |
+| **Controls** | Adjust volume and display brightness, manage Wi-Fi and Bluetooth, or switch on Do not disturb, Night light, Dark mode and Energy saver. Find hotspot, Airplane mode, Nearby sharing, accessibility and projection options here too. |
+| **Music** | Skip to any point in a song and follow synced lyrics in a player that matches the cover art. |
+| **Notes** | Write notes that save automatically and stay encrypted for your Windows account. |
+| **Screen time** | See how long you use each app by day, week, month or year. |
+| **Activity** | Monitor CPU, memory, GPU, disk and network usage, check free space on drives or end a program. |
+| **Wallpapers** | Choose your own pictures or browse eight online collections. Turn on daily changes for a new wallpaper each day. |
+| **Tools** | Convert images, audio, video, PDFs and documents, take screenshots, pick a colour or copy text from a picture. Some document conversions need Microsoft Office or LibreOffice. |
+| **AI** | Open any of 14 assistants in your browser. |
 
 ### Start screen, windows and files
 
-- The launcher opens as a **Start screen** with the time, the weather, your pinned and new apps, recent files and folders. Typing now finds **files** as well.
-- Set a shortcut for the **window switcher** and for a **quick look** at the file that is selected in File Explorer.
-- Turn on <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>1</kbd> to <kbd>9</kbd> to open the apps in the dock.
+- The **Start screen** brings together pinned and newly installed apps, recent files, folders, weather and a power menu.
+- In **Settings → General → More shortcuts**, assign keys to **Switch windows** or **Preview a file** selected in File Explorer.
+- In the same menu, enable <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>1</kbd> through <kbd>9</kbd> to open apps in dock order.
 
 ### The dock itself
 
 - **Right-click an app** for its recent files and tasks, as in the Windows taskbar, or to end it when it hangs.
 - **Drop a file on an app** to open it there. **Drag files out** of the shelf and the clipboard history.
 - Add a **Recycle Bin**, network speed, a microphone switch, the keyboard language or a corner that shows the desktop.
-- **Unread badges** count the notifications of each app.
-- The Dynamic Island tells of screen brightness, Bluetooth devices, Wi-Fi, Caps Lock and events of the **calendars** you follow.
-- **Settings → Advanced** backs up your settings, notes and to-dos, and brings them back.
+- Enable Windows notifications under **Settings → Widgets** to see unread counts on app icons. Change **Unread badges** under **Settings → Applications**.
+- The Dynamic Island shows brightness changes, Bluetooth and Wi-Fi updates, Caps Lock and events from calendars you follow.
+- Export or restore settings, pinned apps, notes and to-dos in **Settings → Advanced → Backup**. Keep the exported file private because it is unencrypted. Restored data takes effect the next time you start FluxDock.
+
+### Reliability
+
+If a Hub page fails, you can retry it while the dock stays open. A double-click or held key can no longer confirm a shutdown or end a program by accident. FluxDock pauses Caps Lock monitoring when it detects a game.
 
 ## What came with 0.2.0
 
@@ -108,7 +113,7 @@ The launcher also finds open windows, Windows settings and power commands. You c
 
 ### Files and clipboard
 
-- **File shelf** — Drop up to 50 files or folders onto the dock. Choose **Copy all**, then paste them into another folder. Quitting clears the shelf and leaves the originals in place.
+- **File shelf** — Drop up to 50 files or folders onto the dock. Drag them out or choose **Copy all**. In **Settings → General → File shelf**, choose whether dragging copies or moves files and whether to remember the shelf after a restart.
 - **Clipboard history** — Turn on **Settings → General → Remember what you copy**. Press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> to search copied text, links, pictures and files. Press <kbd>Enter</kbd> to paste or <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to copy.
 
 ### Sound, power and widgets
@@ -134,7 +139,7 @@ Clipboard history, weather, lyrics, calendars, screen time, online wallpapers an
 | Wallpapers | Your own pictures stay on this computer. Once you allow online wallpapers, [Wallhaven](https://wallhaven.cc/), [Bing](https://www.bing.com/) and [Lorem Picsum](https://picsum.photos/) see your IP address and which collection you open. |
 | File search | Asks the index that Windows keeps. Nothing leaves this computer. |
 | Shelf | In memory, unless you choose to keep it. Then the list of files is saved encrypted. |
-| Backups | A backup is a readable file with your settings, notes and to-dos. Keep it somewhere safe. |
+| Backups | The exported file contains your settings, pinned apps, notes and to-dos in plain text. Clipboard history and screen time stay out of the backup. |
 | Assistants | Open in your browser. A question you type goes into the address of the page, or to the clipboard for services that do not take one. |
 | Notifications | Enable them in Windows and **Settings → Widgets**. Previews stay in memory and are suppressed during games, fullscreen apps and Do not disturb. Delivery with real incoming notifications still needs testing. |
 
