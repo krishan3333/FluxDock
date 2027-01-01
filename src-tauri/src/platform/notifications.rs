@@ -112,13 +112,15 @@ impl Reader {
 }
 
 impl Found {
+    /// What the program that sent it is called by Windows.
+    pub fn sender(&self) -> Option<String> {
+        let id = self.notification.AppInfo().ok()?.AppUserModelId().ok()?;
+        Some(id.to_string())
+    }
+
     pub fn read(&self) -> Notice {
         let info = self.notification.AppInfo();
-        let app = info
-            .as_ref()
-            .ok()
-            .and_then(|info| info.AppUserModelId().ok())
-            .and_then(|id| apps_folder::find(&id.to_string()));
+        let app = self.sender().and_then(|id| apps_folder::find(&id));
         let name = app.as_ref().map(|app| app.name.clone()).or_else(|| {
             let name = info.ok()?.DisplayInfo().ok()?.DisplayName().ok()?;
             Some(name.to_string())

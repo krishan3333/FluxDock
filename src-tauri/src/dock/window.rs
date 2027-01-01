@@ -164,6 +164,15 @@ fn on_main(app: &AppHandle, action: impl FnOnce(&AppHandle, &WebviewWindow) + Se
     }
 }
 
+/// Gives the window to something that has to run on its thread.
+pub fn with_handle(app: &AppHandle, action: impl FnOnce(i64) + Send + 'static) {
+    on_main(app, |_, window| {
+        if let Ok(window) = window.hwnd() {
+            action(window.0 as isize as i64);
+        }
+    });
+}
+
 /// Fills the bottom of the chosen display.
 fn place(app: &AppHandle, window: &WebviewWindow) -> Result<()> {
     let displays = screen::displays();

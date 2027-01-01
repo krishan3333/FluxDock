@@ -14,6 +14,7 @@ import { NetworkCard } from "./NetworkCard";
 import { ShelfCard } from "./ShelfCard";
 import { TrayCard } from "./TrayCard";
 import { VolumeCard } from "./VolumeCard";
+import { LanguageCard } from "./LanguageCard";
 import { WeatherCard } from "./WeatherCard";
 
 const CARDS: Record<CardKind, { label: string; width?: number; Content: () => React.ReactNode }> = {
@@ -25,6 +26,7 @@ const CARDS: Record<CardKind, { label: string; width?: number; Content: () => Re
   weather: { label: "Weather", Content: WeatherCard },
   tray: { label: "App tray", Content: TrayCard },
   shelf: { label: "File shelf", Content: ShelfCard },
+  language: { label: "Keyboard language", Content: LanguageCard },
 };
 
 interface WidgetCardProps {

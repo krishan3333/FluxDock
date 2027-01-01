@@ -23,6 +23,7 @@ import { BackupSettings } from "./BackupSettings";
 import { Button, Card, RangeRow, Row, Segmented, Switch, SwitchRow } from "./controls";
 import { NotificationRows } from "./NotificationRows";
 import { ReorderList } from "./ReorderList";
+import { AttentionRow, IconSettings, PartRows, ShelfSettings } from "./DockExtras";
 import { DockStyle } from "./DockStyle";
 import { ScreenTimeSettings } from "./ScreenTimeSettings";
 import { CalendarSettings } from "./CalendarSettings";
@@ -45,6 +46,7 @@ export function General() {
           checked={preferences.autoHide}
           onChange={(autoHide) => change({ autoHide })}
         />
+        <AttentionRow />
         <SwitchRow
           title="Always on top"
           checked={preferences.alwaysOnTop}
@@ -173,6 +175,7 @@ export function General() {
           </Row>
         )}
       </Card>
+      <ShelfSettings />
     </>
   );
 }
@@ -477,6 +480,7 @@ export function Widgets() {
           checked={tray}
           onChange={(tray) => change({ tray })}
         />
+        <PartRows />
       </Card>
       <Card title="Widgets, from left to right">
         {widgets.length > 0 && (
@@ -571,6 +575,7 @@ export function Applications() {
           onChange={(groupWindows) => change({ groupWindows })}
         />
       </Card>
+      <IconSettings />
       <Card title="Hidden from the dock">
         {hidden.map(({ id, name }) => (
           <div key={id} className="flex h-12 items-center gap-2 pr-4 pl-4">

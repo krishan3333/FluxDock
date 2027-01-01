@@ -16,6 +16,7 @@ import {
   Power,
   RotateCw,
   Settings2,
+  Trash2,
   X,
   ZoomIn,
 } from "lucide-react";
@@ -29,6 +30,8 @@ import type { DockApp, DockPreferences, TrayApp } from "../../types/ipc";
 import { applicationId } from "../../utils/apps";
 import { isShown, showPiece } from "../../utils/places";
 import { WIDGETS } from "../../utils/widgets";
+import { EndTask, JumpList } from "./AppExtras";
+import { BinItems } from "./BinMenu";
 import { Menu, MenuHeading, MenuItem, MenuSeparator } from "../common/Menu";
 
 interface DockMenuProps {
@@ -54,9 +57,10 @@ export function DockMenu({ menu, viewport }: DockMenuProps) {
 
   if (orphaned) return null;
   return (
-    <Menu label={menu.kind === "tray" ? menu.app.name : (app?.name ?? "FluxDock")} anchor={menu.anchor} viewport={viewport}>
+    <Menu label={menu.kind === "tray" ? menu.app.name : menu.kind === "bin" ? "Recycle Bin" : (app?.name ?? "FluxDock")} anchor={menu.anchor} viewport={viewport}>
       {app && <AppItems app={app} close={closeMenu} />}
       {menu.kind === "tray" && <TrayItems app={menu.app} close={closeMenu} />}
+      {menu.kind === "bin" && <BinItems close={closeMenu} />}
       {menu.kind === "dock" && <DockItems close={closeMenu} />}
       {menu.kind === "widgets" && <WidgetItems />}
     </Menu>
@@ -74,8 +78,10 @@ function AppItems({ app, close }: { app: DockApp; close: () => void }) {
   const pinned = useDockStore((state) => state.apps.some((other) => other.pinned && other.id === id));
 
   return (
-    <>
+    // The recent items give way when there is not enough room for everything.
+    <div className="flex max-h-[calc(100vh_-_var(--dock-top)_-_36px)] flex-col *:shrink-0">
       <MenuHeading>{app.name}</MenuHeading>
+      <JumpList appId={app.id} close={close} />
       {count > 0 && (
         <>
           <div className="menu-scroll max-h-48 overflow-y-auto">
@@ -115,7 +121,8 @@ function AppItems({ app, close }: { app: DockApp; close: () => void }) {
           {count > 1 ? `Close ${count} windows` : "Close window"}
         </MenuItem>
       )}
-    </>
+      {count > 0 && <EndTask appId={app.id} close={close} />}
+    </div>
   );
 }
 
@@ -165,6 +172,13 @@ function WidgetItems() {
         onSelect={() => change(showPiece(preferences, "tray", !preferences.tray))}
       >
         App tray
+      </MenuItem>
+      <MenuItem
+        icon={Trash2}
+        checked={!!preferences.bin}
+        onSelect={() => change(showPiece(preferences, "bin", !preferences.bin))}
+      >
+        Recycle Bin
       </MenuItem>
       <MenuSeparator />
       <EditItem />

@@ -13,9 +13,12 @@ import { magnify } from "../../animations/magnify";
 import { instant } from "../../animations/springs";
 import { useMotionTokens, useShape } from "../../hooks/useShape";
 import { dock } from "../../services/dock";
+import { useBadge } from "../../stores/badgeStore";
 import { useDockStore } from "../../stores/dockStore";
+import { useDropStore } from "../../stores/dropStore";
 import type { DockApp } from "../../types/ipc";
 import { AppImage } from "../common/AppImage";
+import { Badge } from "./Badge";
 import { slotAt } from "../../utils/layout";
 import { indicatorWidth } from "../../utils/appearance";
 
@@ -35,10 +38,11 @@ interface DockIconProps {
   onDrop: (slotIndex: number | null) => void;
 }
 
-function describe(app: DockApp): string {
+function describe(app: DockApp, unread: number): string {
   const { length } = app.windows;
-  if (length === 0) return `Open ${app.name}`;
-  const state = app.active ? ", active" : app.attention ? ", needs attention" : "";
+  const news = unread > 0 ? `, ${unread} unread` : "";
+  if (length === 0) return `Open ${app.name}${news}`;
+  const state = (app.active ? ", active" : app.attention ? ", needs attention" : "") + news;
   return `${app.name}, ${length} ${length === 1 ? "window" : "windows"}${state}`;
 }
 
@@ -46,6 +50,9 @@ export const DockIcon = memo(function DockIcon(props: DockIconProps) {
   const { app, index, count, slot, size, pointer, onHover, onChoose, onDragTo, onDrop } = props;
   const openMenu = useDockStore((state) => state.openMenu);
   const indicator = useDockStore((state) => state.preferences.indicatorStyle);
+  const middleClick = useDockStore((state) => state.preferences.middleClick);
+  const unread = useBadge(app.id);
+  const aimed = useDropStore(({ target }) => target?.kind === "app" && target.id === app.id);
   const { height, maxScale: largest } = useShape();
   const { physics, spring } = useMotionTokens();
   const reducedMotion = useReducedMotionConfig() ?? false;
@@ -120,7 +127,7 @@ export const DockIcon = memo(function DockIcon(props: DockIconProps) {
       <button
         ref={button}
         type="button"
-        aria-label={describe(app)}
+        aria-label={describe(app, unread)}
         data-app={app.id}
         className="group relative size-full rounded-2xl"
         onPointerEnter={() => onHover(app.id)}
@@ -147,13 +154,16 @@ export const DockIcon = memo(function DockIcon(props: DockIconProps) {
           });
         }}
         onAuxClick={(event) => {
-          if (event.button === 1) dock.launch(app.id).catch(shake);
+          if (event.button !== 1) return;
+          const closing = middleClick === "close" && windows > 0;
+          (closing ? dock.closeAll(app.id) : dock.launch(app.id)).catch(shake);
         }}
         onContextMenu={() => {
           const box = button.current!.getBoundingClientRect();
           openMenu({ kind: "app", appId: app.id, anchor: box.left + box.width / 2 });
         }}
       >
+        {aimed && <span className="bg-accent/20 ring-accent absolute inset-x-0.5 inset-y-1.5 rounded-xl ring-2" />}
         {app.attention && (
           <motion.span
             className="bg-warning/25 absolute inset-x-0.5 inset-y-1.5 rounded-xl"
@@ -179,6 +189,7 @@ export const DockIcon = memo(function DockIcon(props: DockIconProps) {
             animate={{ scale: isPresent ? (dragging ? 1.14 : 1) : 0.5 }}
           >
             <AppImage id={app.id} size={size} />
+            <Badge count={unread} />
           </motion.span>
         </motion.span>
         <motion.span

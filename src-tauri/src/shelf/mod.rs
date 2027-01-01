@@ -1,15 +1,15 @@
 //! Files the user put aside on the dock, to use them somewhere else.
 //!
 //! The shelf only knows where they are. It never moves, changes or deletes them,
-//! and forgets about them when FluxDock ends.
+//! and forgets about them when FluxDock ends, unless the user wants it to remember.
 
 mod drives;
 mod items;
+mod memory;
 
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    thread,
 };
 
 use tauri::{AppHandle, Manager};
@@ -19,9 +19,9 @@ pub use items::ItemView;
 use crate::{
     clipboard::Content,
     dock::DockState,
-    events,
+    drops, events,
     platform::{
-        clipboard,
+        clipboard, drag_source,
         drop_target::{self, Dragged},
         watcher::Watcher,
     },
@@ -30,10 +30,26 @@ use crate::{
 use drives::Drives;
 use items::{Items, Kind};
 
-#[derive(Default)]
 pub struct Shelf {
     items: Mutex<Items>,
+    /// Where the list is kept, if it is.
+    file: PathBuf,
     drives: Arc<Drives>,
+}
+
+/// Puts back what was there before, if the user wanted it kept.
+pub fn start(app: &AppHandle) -> Result<()> {
+    let file = app.path().app_local_data_dir()?.join("shelf.bin");
+    let mut items = Items::default();
+    if app.state::<DockState>().preferences().remember_shelf {
+        items.add(memory::load(&file));
+    }
+    app.manage(Shelf {
+        items: Mutex::new(items),
+        file,
+        drives: Arc::default(),
+    });
+    Ok(())
 }
 
 /// Lets the user drop files on the dock, which is this window. Main thread only.
@@ -57,10 +73,15 @@ fn on_dragged(app: &AppHandle, dragged: Dragged) -> bool {
             return inside && files;
         }
         Dragged::Left => {}
-        Dragged::Dropped(paths) => {
-            // The other program waits until this returns.
-            let app = app.clone();
-            thread::spawn(move || app.state::<Shelf>().add(&app, paths));
+        Dragged::Dropped { files, .. } if files.is_empty() => events::shelf_unread(app),
+        Dragged::Dropped {
+            files,
+            x,
+            y,
+            movable,
+        } => {
+            // What lies on the shelf is the user's own to throw away.
+            drops::landed(app, files, movable || drag_source::is_dragging(), x, y);
         }
     }
     events::files_left(app);
@@ -72,10 +93,7 @@ impl Shelf {
         self.items.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn add(&self, app: &AppHandle, paths: Vec<PathBuf>) {
-        if paths.is_empty() {
-            return events::shelf_unread(app);
-        }
+    pub fn add(&self, app: &AppHandle, paths: Vec<PathBuf>) {
         let left_out = self.change(app, |items| items.add(paths));
         if left_out > 0 {
             events::shelf_full(app, left_out);
@@ -86,9 +104,33 @@ impl Shelf {
     /// Sent while nobody else can change it, so that the last news is the latest.
     fn change<T>(&self, app: &AppHandle, edit: impl FnOnce(&mut Items) -> T) -> T {
         let mut items = self.items();
+        let before = items.paths().len();
         let result = edit(&mut items);
         events::shelf(app, &items.view());
+        if items.paths().len() != before {
+            self.save(app, &items);
+        }
         result
+    }
+
+    fn save(&self, app: &AppHandle, items: &Items) {
+        if !app.state::<DockState>().preferences().remember_shelf {
+            return;
+        }
+        let paths: Vec<_> = items.paths().into_iter().map(|(_, path)| path).collect();
+        if let Err(error) = memory::save(&self.file, &paths) {
+            log::error!("Could not remember the shelf: {error}");
+        }
+    }
+
+    /// Follows the preference: keeps what is there now, or forgets the file.
+    pub fn set_remembered(&self, app: &AppHandle, on: bool) {
+        let items = self.items();
+        if on {
+            self.save(app, &items);
+        } else if let Err(error) = memory::forget(&self.file) {
+            log::error!("Could not delete the remembered shelf: {error}");
+        }
     }
 
     /// Finds out which ones are still there.
@@ -122,18 +164,41 @@ impl Shelf {
     /// Puts one of them, or all, on the clipboard, to be pasted as copies.
     /// Returns how many are missing and were left out.
     pub fn copy(&self, app: &AppHandle, id: Option<u64>) -> Result<usize> {
-        let (paths, missing) = match id {
-            Some(id) => (vec![self.existing(app, id)?], 0),
-            None => {
-                self.refresh(app);
-                self.items().present()
-            }
-        };
+        let (paths, missing) = self.present(app, id)?;
+        clipboard::write(&Content::Files(paths))?;
+        Ok(missing)
+    }
+
+    /// One of them, or all, and how many are missing. Never none.
+    fn present(&self, app: &AppHandle, id: Option<u64>) -> Result<(Vec<PathBuf>, usize)> {
+        if let Some(id) = id {
+            return Ok((vec![self.existing(app, id)?], 0));
+        }
+        self.refresh(app);
+        let (paths, missing) = self.items().present();
         if paths.is_empty() {
             return Err(Error::FileGone);
         }
-        clipboard::write(&Content::Files(paths))?;
-        Ok(missing)
+        Ok((paths, missing))
+    }
+
+    /// Those to be dragged elsewhere.
+    pub fn files(&self, app: &AppHandle, id: Option<u64>) -> Result<Vec<PathBuf>> {
+        Ok(self.present(app, id)?.0)
+    }
+
+    /// Forgets those of these files that are no longer where they were.
+    pub fn let_go_of_moved(&self, app: &AppHandle, files: &[PathBuf]) {
+        let found = self.drives.look(files);
+        let moved: Vec<_> = files
+            .iter()
+            .zip(found)
+            .filter(|(_, kind)| *kind == Some(Kind::Missing))
+            .map(|(file, _)| file)
+            .collect();
+        if !moved.is_empty() {
+            self.change(app, |items| items.remove_paths(&moved));
+        }
     }
 
     /// Forgets one of them, or all. The files stay where they are.

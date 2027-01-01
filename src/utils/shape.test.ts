@@ -9,7 +9,7 @@ const rest = {
   places: DEFAULT_PLACES,
   island: { enabled: true, media: true, volume: true, microphone: true, battery: true, inUse: true, notifications: false },
   launcherButton: true,
-  tray: true,
+  tray: true, bin: false,
 };
 
 const usual = {

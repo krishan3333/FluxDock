@@ -59,8 +59,8 @@ export function EditMode() {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [said, setSaid] = useState("");
   const [before] = useState<Partial<DockPreferences>>(() => {
-    const { places, widgets, island, launcherButton, tray, alignment } = preferences;
-    return { places, widgets, island, launcherButton, tray, alignment };
+    const { places, widgets, island, launcherButton, tray, bin, alignment } = preferences;
+    return { places, widgets, island, launcherButton, tray, bin, alignment };
   });
   /** Moving to another zone makes a new tile, which must get the keyboard back. */
   const refocus = useRef<Piece | null>(null);

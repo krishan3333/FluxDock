@@ -44,6 +44,14 @@ pub enum Error {
     FileGone,
     #[error("Its drive or network does not answer")]
     DriveSilent,
+    #[error("That cannot be put in the Recycle Bin from here")]
+    NotRecyclable,
+    #[error("This application cannot open files from the dock")]
+    OpenWith,
+    #[error("The recent items of this application could not be read")]
+    JumpList,
+    #[error("That item can no longer be opened")]
+    JumpItem,
     #[error("That address cannot be opened")]
     Address,
     #[error("The service could not be reached")]

@@ -9,6 +9,14 @@ import { formatTime } from "../../utils/clock";
 import type { SystemWidget } from "../../utils/widgets";
 import { batteryIcon, volumeIcon } from "../dynamic-island/icons";
 import { networkIcon } from "./icons";
+import {
+  LANGUAGE_WIDTH,
+  MICROPHONE_WIDTH,
+  SPEED_WIDTH,
+  useLanguageItem,
+  useMicrophoneItem,
+  useSpeedItem,
+} from "./useGaugeItems";
 import { useWeatherItem, WEATHER_WIDTH } from "./useWeatherItem";
 import { WidgetCapsule, type WidgetItem } from "./WidgetCapsule";
 
@@ -16,8 +24,11 @@ const SIGNAL_INTERVAL = 30_000;
 
 const WIDTHS = {
   network: 36,
+  speed: SPEED_WIDTH,
   volume: 54,
+  microphone: MICROPHONE_WIDTH,
   battery: 62,
+  language: LANGUAGE_WIDTH,
   clock: 84,
   weather: WEATHER_WIDTH,
 } satisfies Record<SystemWidget, number>;
@@ -32,8 +43,11 @@ export function SystemCapsule({ widgets }: { widgets: SystemWidget[] }) {
       label="System"
       items={[
         ...useNetworkItem(widgets.includes("network")),
+        ...useSpeedItem(),
         ...useVolumeItem(),
+        ...useMicrophoneItem(),
         ...useBatteryItem(),
+        ...useLanguageItem(),
         ...useClockItem(),
         ...useWeatherItem(widgets.includes("weather")),
       ]

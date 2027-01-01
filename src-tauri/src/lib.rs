@@ -1,6 +1,7 @@
 //! FluxDock: a floating dock that temporarily hides the Windows taskbar.
 
 mod activity;
+mod app_menu;
 mod applications;
 mod assistants;
 mod backup;
@@ -8,13 +9,17 @@ mod calendar;
 mod clipboard;
 mod commands;
 mod dock;
+mod drag_out;
+mod drops;
 mod events;
 mod files;
+mod gauges;
 mod island;
 mod music;
 mod notes;
 mod notifications;
 mod platform;
+mod recycle_bin;
 mod screen_time;
 mod settings;
 mod shelf;
@@ -34,7 +39,7 @@ use dock::{refresh_surroundings, window, DockState};
 use platform::watcher::{self, Hotkey, ShellEvent, Watcher};
 
 pub fn run() {
-    if taskbar::run_guard() || platform::icon_worker::run() {
+    if taskbar::run_guard() || platform::icon_worker::run() || platform::jump_list::run() {
         return;
     }
     let app = tauri::Builder::default()
@@ -161,6 +166,23 @@ pub fn run() {
             backup::export_backup,
             backup::choose_backup,
             backup::restore_backup,
+            app_menu::jump_list,
+            app_menu::jump_icon,
+            app_menu::open_jump_item,
+            app_menu::can_end_app,
+            app_menu::end_app,
+            drag_out::drag_shelved,
+            drag_out::drag_clip,
+            drops::finish_drop,
+            gauges::watch_gauges,
+            gauges::language,
+            gauges::choose_language,
+            gauges::set_microphone_muted,
+            notifications::badges::badges,
+            recycle_bin::bin_full,
+            recycle_bin::bin_icon,
+            recycle_bin::open_bin,
+            recycle_bin::empty_bin,
         ])
         .build(tauri::generate_context!())
         .unwrap_or_else(|error| refuse_to_start(&error));
@@ -199,8 +221,13 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     weather::start(app); // Before the network, which reports to it.
     system::start(app);
     app.manage(notifications::Notifications::default());
-    app.manage(shelf::Shelf::default());
     app.manage(files::Files::default());
+    app.manage(app_menu::JumpLists::default());
+    app.manage(drops::Drops::default());
+    app.manage(gauges::Gauges::default());
+    app.manage(recycle_bin::RecycleBin::default());
+    shelf::start(app)?;
+    drag_out::start(app);
     clipboard::start(app, app.state::<DockState>().preferences().clipboard)?;
     todos::start(app)?;
     app.manage(activity::Activity::default());
@@ -219,6 +246,7 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     app.state::<Watcher>().check_foreground();
     register_shortcuts(app);
     warm_up_library(app);
+    recycle_bin::refresh(app);
     platform::notify_area::set_active(app.state::<DockState>().preferences().tray);
     tray::create(app)
 }
@@ -267,7 +295,11 @@ fn warm_up_library(app: &AppHandle) {
 
 fn on_shell_event(app: &AppHandle, event: ShellEvent) {
     match event {
-        ShellEvent::Windows(windows) => app.state::<DockState>().set_windows(app, windows),
+        ShellEvent::Windows(windows) => {
+            let front = windows.iter().find(|window| window.window.active);
+            notifications::came_forward(app, front.map(|window| window.app.id.clone()));
+            app.state::<DockState>().set_windows(app, windows);
+        }
         ShellEvent::ScreenChanged => {
             window::refresh_screen(app);
             refresh_surroundings(app);

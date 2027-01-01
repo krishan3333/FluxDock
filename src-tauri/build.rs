@@ -115,6 +115,23 @@ const COMMANDS: &[&str] = &[
     "export_backup",
     "choose_backup",
     "restore_backup",
+    "jump_list",
+    "jump_icon",
+    "open_jump_item",
+    "can_end_app",
+    "end_app",
+    "drag_shelved",
+    "drag_clip",
+    "finish_drop",
+    "watch_gauges",
+    "language",
+    "choose_language",
+    "set_microphone_muted",
+    "badges",
+    "bin_full",
+    "bin_icon",
+    "open_bin",
+    "empty_bin",
 ];
 
 fn main() {

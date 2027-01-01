@@ -95,6 +95,11 @@ impl Items {
         self.items.retain(|item| item.id != id);
     }
 
+    pub fn remove_paths(&mut self, paths: &[&PathBuf]) {
+        self.items
+            .retain(|item| !paths.iter().any(|path| same_path(path, &item.path)));
+    }
+
     pub fn clear(&mut self) {
         self.items.clear();
     }
@@ -151,6 +156,8 @@ mod tests {
         assert_eq!(items.find(id), None);
         items.add(paths(&["C:\\a.txt"]));
         assert_ne!(items.paths()[0].0, id, "an identifier is never used again");
+        items.remove_paths(&[&"c:\\A.txt".into(), &"C:\\other".into()]);
+        assert_eq!(names(&items), ["D:\\", "b"]);
         items.clear();
         assert!(items.view().is_empty());
     }

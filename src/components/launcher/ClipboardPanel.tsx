@@ -1,7 +1,8 @@
 import { ArrowLeft, ClipboardList, Copy, File, Link, Pin, PinOff, Trash2, Type } from "lucide-react";
 import { type KeyboardEvent, memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDragOut } from "../../hooks/useDragOut";
 import { clipboard } from "../../services/clipboard";
-import { clearClips, pickClip, pinClip, removeClip, useClipboardStore } from "../../stores/clipboardStore";
+import { clearClips, dragClip, pickClip, pinClip, removeClip, useClipboardStore } from "../../stores/clipboardStore";
 import { useDockStore } from "../../stores/dockStore";
 import { closeLauncher, openLauncher, useLauncherStore } from "../../stores/launcherStore";
 import type { Clip } from "../../types/ipc";
@@ -222,6 +223,8 @@ const ClipRow = memo(function ClipRow({ clip, selected, now }: { clip: Clip; sel
     if (selected) element.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);
 
+  const dragOut = useDragOut(clip.kind === "text" ? null : () => void dragClip(clip.id));
+
   const actions = [
     { label: "Copy without pasting", icon: Copy, run: () => pickClip(clip.id, false) },
     { label: clip.pinned ? "Unpin" : "Pin", icon: clip.pinned ? PinOff : Pin, run: () => pinClip(clip) },
@@ -241,6 +244,7 @@ const ClipRow = memo(function ClipRow({ clip, selected, now }: { clip: Clip; sel
       onPointerDown={(event) => event.preventDefault()}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => pickClip(clip.id, true)}
+      {...dragOut}
     >
       <span className="mt-0.5 grid size-5 shrink-0 place-items-center">
         {look === "color" && (

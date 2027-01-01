@@ -8,8 +8,9 @@ use crate::{
     calendar::SoonView,
     clipboard::ClipView,
     dock::{DockState, PreferenceSnapshot, Surroundings},
+    gauges::{Language, Speed},
     island::{Battery, InUse, MediaView, TimerView, Volume},
-    notifications::NoticesView,
+    notifications::{Counts, NoticesView},
     platform::{screen, user},
     shelf::ItemView,
     system::{Metrics, Network},
@@ -127,6 +128,19 @@ pub fn files_over(app: &AppHandle, x: f32, y: f32) {
     emit(app, "dock:files-over", Point { x, y });
 }
 
+#[derive(Clone, Serialize)]
+struct Landed {
+    ticket: u32,
+    #[serde(flatten)]
+    at: Point,
+}
+
+/// They were dropped there and wait for `finish_drop`.
+pub fn files_dropped(app: &AppHandle, ticket: u32, x: f32, y: f32) {
+    let at = Point { x, y };
+    emit(app, "dock:files-dropped", Landed { ticket, at });
+}
+
 /// They were dropped or went elsewhere.
 pub fn files_left(app: &AppHandle) {
     emit(app, "dock:files-left", ());
@@ -138,6 +152,23 @@ pub fn in_use(app: &AppHandle, in_use: &InUse) {
 
 pub fn awake(app: &AppHandle, awake: bool) {
     emit(app, "island:awake", awake);
+}
+
+/// Something went into the Recycle Bin or came out of it.
+pub fn bin(app: &AppHandle, full: bool) {
+    emit(app, "dock:bin", full);
+}
+
+pub fn badges(app: &AppHandle, counts: &Counts) {
+    emit(app, "dock:badges", counts);
+}
+
+pub fn language(app: &AppHandle, language: &Language) {
+    emit(app, "gauges:language", language);
+}
+
+pub fn speed(app: &AppHandle, speed: Speed) {
+    emit(app, "gauges:speed", speed);
 }
 
 /// Something else took the keyboard.

@@ -1,4 +1,16 @@
-import { Activity, BatteryMedium, Clock, CloudSun, type LucideIcon, MemoryStick, Volume1, Wifi } from "lucide-react";
+import {
+  Activity,
+  ArrowDownUp,
+  BatteryMedium,
+  Clock,
+  CloudSun,
+  Languages,
+  type LucideIcon,
+  MemoryStick,
+  Mic,
+  Volume1,
+  Wifi,
+} from "lucide-react";
 import type { Widget } from "../types/ipc";
 
 /** Every widget, in its usual order. */
@@ -6,8 +18,11 @@ export const WIDGETS: { widget: Widget; name: string; icon: LucideIcon }[] = [
   { widget: "cpu", name: "Processor", icon: Activity },
   { widget: "memory", name: "Memory", icon: MemoryStick },
   { widget: "network", name: "Network", icon: Wifi },
+  { widget: "speed", name: "Network speed", icon: ArrowDownUp },
   { widget: "volume", name: "Volume", icon: Volume1 },
+  { widget: "microphone", name: "Microphone", icon: Mic },
   { widget: "battery", name: "Battery", icon: BatteryMedium },
+  { widget: "language", name: "Keyboard language, if several", icon: Languages },
   { widget: "clock", name: "Date and time", icon: Clock },
   { widget: "weather", name: "Weather", icon: CloudSun },
 ];

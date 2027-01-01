@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { on } from "../../services/dock";
 import { dismissPreview, hoverApp, leavePreview, showPreview } from "../../stores/previewStore";
 import { useDockStore } from "../../stores/dockStore";
+import { useDropStore } from "../../stores/dropStore";
 import type { DockApp } from "../../types/ipc";
 import { useShape } from "../../hooks/useShape";
 import { CAPSULE_PADDING, iconSize, move } from "../../utils/layout";
@@ -68,7 +69,13 @@ export function AppCapsule({ apps, slot }: AppCapsuleProps) {
   }, [hovered, hoveredIsOpen, drag, menuOpen, tooltip]);
 
   const order = drag ? move(ids, ids.indexOf(drag.id), drag.to) : ids;
-  const tooltipIndex = apps.findIndex((app) => app.id === tooltip);
+  // Files that are held over an icon, or did not open, are more important than its name.
+  const aimed = useDropStore(({ target }) => (target?.kind === "app" ? target.id : null));
+  const problem = useDropStore((state) => state.problem);
+  const failed = !aimed && problem?.on.kind === "app" ? problem.on.id : null;
+  const labelled = aimed ?? failed ?? tooltip;
+  const tooltipIndex = apps.findIndex((app) => app.id === labelled);
+  const name = apps[tooltipIndex]?.name;
 
   return (
     <Capsule background="appBackground" label="Dock applications" width={apps.length * slot + CAPSULE_PADDING * 2}>
@@ -114,7 +121,7 @@ export function AppCapsule({ apps, slot }: AppCapsuleProps) {
         </AnimatePresence>
         <AnimatePresence>
           {tooltipIndex >= 0 && (
-            <Tooltip key="tooltip" text={apps[tooltipIndex]!.name} x={(tooltipIndex + 0.5) * slot} />
+            <Tooltip key="tooltip" text={aimed ? `Open with ${name}` : failed ? problem!.text : name!} x={(tooltipIndex + 0.5) * slot} />
           )}
         </AnimatePresence>
       </div>

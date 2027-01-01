@@ -5,6 +5,7 @@ import { useDockStore } from "../../stores/dockStore";
 import { useDockKeys } from "../../hooks/useDockKeys";
 import { useDragSwitch } from "../../hooks/useDragSwitch";
 import { useAutoHide, useOnScreen } from "../../hooks/useAutoHide";
+import { useGauges } from "../../hooks/useGauges";
 import { useIslandLayout } from "../../hooks/useIslandLayout";
 import { useShape } from "../../hooks/useShape";
 import { useShownPieces } from "../../hooks/useShownPieces";
@@ -17,7 +18,7 @@ import { system } from "../../services/system";
 import type { Piece } from "../../types/ipc";
 import { fitCapsules } from "../../utils/layout";
 import { type Block, blocksOf, type Zone, ZONES } from "../../utils/places";
-import type { WidgetGroup } from "../../utils/widgets";
+import type { SystemWidget, WidgetGroup } from "../../utils/widgets";
 import { WidgetCard } from "../cards/cards";
 import { DockSurface } from "../common/Capsule";
 import { EditMode } from "../edit/EditMode";
@@ -29,6 +30,8 @@ import { LauncherCapsule } from "../launcher/LauncherCapsule";
 import { FilePreviewPanel } from "../previews/FilePreviewPanel";
 import { Switcher } from "../previews/Switcher";
 import { WindowPreviews } from "../previews/WindowPreviews";
+import { BIN_WIDTH, BinCapsule } from "../widgets/BinCapsule";
+import { CORNER_WIDTH, DesktopCorner } from "../widgets/DesktopCorner";
 import { PerformanceCapsule, performanceWidth } from "../widgets/PerformanceCapsule";
 import { SHELF_WIDTH, ShelfCapsule } from "../widgets/ShelfCapsule";
 import { SystemCapsule, systemWidth } from "../widgets/SystemCapsule";
@@ -95,7 +98,7 @@ export function Dock() {
   useDockKeys();
   useDragSwitch();
   const preferences = useDockStore((state) => state.preferences);
-  const { alignment, dockLayout, island: islandShows, launcherButton, places, tray } = preferences;
+  const { alignment, dockLayout, island: islandShows, launcherButton, places, tray, bin, desktopCorner } = preferences;
   const shape = useShape();
   const tucked = useAutoHide();
   const isShown = useShownPieces();
@@ -115,6 +118,8 @@ export function Dock() {
     (hasIsland ? island.width : 0) +
     (launcherButton ? shape.height : 0) +
     (tray ? TRAY_WIDTH + GAP : 0) +
+    (bin ? BIN_WIDTH + GAP : 0) +
+    (desktopCorner ? CORNER_WIDTH + GAP : 0) +
     (shelf ? SHELF_WIDTH + GAP : 0);
   const { shown, slot } = fitCapsules(
     apps.length,
@@ -124,6 +129,10 @@ export function Dock() {
   );
   const fits = (block: Block) => !isGroup(block) || shown[dispensable.indexOf(block)];
   useMonitoring(groups.some((group) => group.kind === "performance" && fits(group)));
+  const isOnDock = (widget: SystemWidget) =>
+    groups.some((group) => group.kind === "system" && group.widgets.includes(widget) && fits(group));
+  // The language has to be looked at for its widget to appear once there are two.
+  useGauges(preferences.widgets?.includes("language") ?? false, isOnDock("speed"));
   const launcherOpen = useLauncherStore((state) => state.open);
   const launcherView = useLauncherStore((state) => state.view);
   const preview = usePreviewStore((state) => state.preview);
@@ -157,6 +166,8 @@ export function Dock() {
         return <LauncherCapsule key="launcher" />;
       case "tray":
         return <TrayCapsule key="tray" />;
+      case "bin":
+        return <BinCapsule key="bin" />;
       case "controls":
         return (
           <Fragment key="controls">
@@ -197,6 +208,7 @@ export function Dock() {
               (spread || zone === "center") && (
                 <div key={zone} data-side={zone} className={`flex items-end gap-2 ${JUSTIFY[zone]}`}>
                   {blocks[zone].map(draw)}
+                  {desktopCorner && zone === (spread ? "right" : "center") && <DesktopCorner />}
                 </div>
               ),
           )}
