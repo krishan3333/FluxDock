@@ -13,6 +13,7 @@ import { describeNotice, describeUse, type IslandMode, timerIsActive } from "../
 import { IconButton } from "../common/IconButton";
 import { Slider } from "../common/Slider";
 import { Artwork } from "./Artwork";
+import { Cover } from "./Cover";
 import { batteryIcon, volumeIcon } from "./icons";
 import { BluetoothGoneView, BluetoothView, BrightnessView, CapsLockView, WifiView } from "./NewsViews";
 import { NoticeImage, NoticeText } from "./Notices";
@@ -217,13 +218,17 @@ function MediaView() {
       <Artwork size={36} radius={12} />
       <div className="min-w-0 flex-1">
         <div className="truncate">{title}</div>
-        <UnderTitle artist={media.artist} />
+        <Cover>
+          <UnderTitle artist={media.artist} />
+        </Cover>
       </div>
       {hasTimer && <Countdown size={22} />}
       {/* The level gives way to a button when the pointer is on the island. */}
       <div className="grid size-8 shrink-0 place-items-center">
         <div className="col-start-1 row-start-1 transition-opacity duration-150 group-hover/island:opacity-0">
-          <Visualizer playing={media.playing} />
+          <Cover>
+            <Visualizer playing={media.playing} />
+          </Cover>
         </div>
         <div className="col-start-1 row-start-1 opacity-0 transition-opacity duration-150 group-hover/island:opacity-100 focus-within:opacity-100">
           <IconButton

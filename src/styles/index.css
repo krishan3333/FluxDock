@@ -67,6 +67,18 @@
   --shade: 0.12;
 }
 
+/* What plays brings its own colour. The same sums as above, from another seed. */
+@media (forced-colors: none) {
+  .cover {
+    --color-accent: oklch(from var(--seed) clamp(0.7, l, 0.86) c h);
+    --color-accent-2: oklch(from var(--color-accent) calc(l - 0.04) c calc(h - 17));
+  }
+
+  :root[data-theme="light"] .cover {
+    --color-accent: oklch(from var(--seed) clamp(0.42, l, 0.53) c h);
+  }
+}
+
 /* Windows' contrast themes. Everything is drawn from the variables above, so they
    only need to be given the system's colours. */
 @media (forced-colors: active) {

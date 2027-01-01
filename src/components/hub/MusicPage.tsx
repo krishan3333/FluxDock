@@ -9,6 +9,7 @@ import { IconButton } from "../common/IconButton";
 import { SeekBar } from "../common/SeekBar";
 import { Slider } from "../common/Slider";
 import { Artwork } from "../dynamic-island/Artwork";
+import { Cover } from "../dynamic-island/Cover";
 import { volumeIcon } from "../dynamic-island/icons";
 import { LyricsTile } from "./music/LyricsTile";
 import { Empty, Problem } from "./parts";
@@ -26,8 +27,10 @@ export default function MusicPage() {
   }
   return (
     <div className="flex h-full min-h-[440px] flex-col gap-3">
-      <Player media={media} />
-      <LyricsTile media={media} />
+      <Cover>
+        <Player media={media} />
+        <LyricsTile media={media} />
+      </Cover>
     </div>
   );
 }

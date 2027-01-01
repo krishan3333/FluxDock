@@ -3,6 +3,7 @@ import { on } from "../services/dock";
 import { island } from "../services/island";
 import { useDockStore } from "./dockStore";
 import type { Battery, FocusTimer, InUse, Media, MediaAction, Notice, Notices, SoonEvent, TimerAction, Volume } from "../types/ipc";
+import { readCover } from "../utils/cover";
 import { type Glance, newlyInUse } from "../utils/island";
 
 const GLANCE_MS: Record<Glance, number> = {
@@ -38,6 +39,8 @@ interface IslandStore {
   /** `performance.now()` when `media` was correct. */
   mediaAt: number;
   artwork: string | null;
+  /** The colour that stands out in it. */
+  artworkColour: string | null;
   /** Latest first; empty unless the user wants them. */
   notices: Notice[];
   /** The program of a notification that could not be opened. */
@@ -76,6 +79,7 @@ export const useIslandStore = create<IslandStore>()((set, get) => ({
   media: null,
   mediaAt: 0,
   artwork: null,
+  artworkColour: null,
   notices: [],
   unopened: null,
   soon: null,
@@ -251,10 +255,15 @@ function showMedia(media: Media | null) {
 
 async function loadArtwork(revision: number | null) {
   let url: string | null = null;
+  let colour: string | null = null;
   if (revision !== null) {
     try {
       const bytes = await island.artwork();
-      if (bytes.byteLength > 0) url = URL.createObjectURL(new Blob([bytes]));
+      if (bytes.byteLength > 0) {
+        const picture = new Blob([bytes]);
+        url = URL.createObjectURL(picture);
+        colour = await readCover(picture);
+      }
     } catch (error) {
       console.warn("Could not load the artwork", error);
     }
@@ -264,7 +273,7 @@ async function loadArtwork(revision: number | null) {
     if (url) URL.revokeObjectURL(url); // The track changed again meanwhile.
     return;
   }
-  setState({ artwork: url });
+  setState({ artwork: url, artworkColour: colour });
   if (artwork) URL.revokeObjectURL(artwork);
 }
 

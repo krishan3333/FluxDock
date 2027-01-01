@@ -32,6 +32,7 @@ import { IconButton } from "../common/IconButton";
 import { SeekBar } from "../common/SeekBar";
 import { Slider } from "../common/Slider";
 import { Artwork } from "./Artwork";
+import { Cover } from "./Cover";
 import { volumeIcon } from "./icons";
 import { NoticeList } from "./Notices";
 import { ReminderRow } from "./Reminder";
@@ -48,7 +49,11 @@ export function Expanded() {
       <NoticeList />
       <InUseRow />
       <ReminderRow />
-      {media && <Player media={media} />}
+      {media && (
+        <Cover>
+          <Player media={media} />
+        </Cover>
+      )}
       <VolumeRow />
       <TimerRow />
     </div>
