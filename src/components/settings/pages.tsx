@@ -22,6 +22,7 @@ import { Button, Card, RangeRow, Row, Segmented, Switch, SwitchRow } from "./con
 import { NotificationRows } from "./NotificationRows";
 import { ReorderList } from "./ReorderList";
 import { DockStyle } from "./DockStyle";
+import { WallpaperSettings } from "./WallpaperSettings";
 import { WeatherSettings } from "./WeatherSettings";
 
 export function General() {
@@ -437,6 +438,7 @@ export function Widgets() {
         ))}
       </Card>
       <WeatherSettings />
+      <WallpaperSettings />
       <Card title="Dynamic Island">
         <SwitchRow
           title="Show the Dynamic Island"

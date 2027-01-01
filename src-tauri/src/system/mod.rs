@@ -19,7 +19,7 @@ use crate::{
         user,
     },
     utils::{Error, Result},
-    weather,
+    wallpapers, weather,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -235,6 +235,7 @@ pub fn refresh_network(app: &AppHandle) {
         *known = network;
         if reconnected {
             weather::reconnected(app);
+            wallpapers::follow(app);
         }
     }
 }

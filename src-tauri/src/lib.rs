@@ -13,8 +13,10 @@ mod shelf;
 mod system;
 mod taskbar;
 mod todos;
+mod tools;
 mod tray;
 mod utils;
+mod wallpapers;
 mod weather;
 
 use std::{sync::atomic::Ordering, thread, time::Duration};
@@ -116,16 +118,35 @@ pub fn run() {
             commands::set_output,
             commands::brightness,
             commands::set_brightness,
+            wallpapers::wallpapers,
+            wallpapers::wallpaper_section,
+            wallpapers::wallpaper_picture,
+            wallpapers::choose_wallpaper,
+            wallpapers::set_wallpaper,
+            wallpapers::restore_wallpaper,
+            tools::converting,
+            tools::choose_files,
+            tools::convert_files,
+            tools::stop_converting,
+            tools::clear_converting,
+            tools::show_converted,
+            tools::screenshots,
+            tools::screenshot_picture,
+            tools::use_screenshot,
+            tools::capture_screen,
+            tools::pick_color,
+            tools::read_text,
             commands::restart_app,
             commands::quit_app,
         ])
         .build(tauri::generate_context!())
         .unwrap_or_else(|error| refuse_to_start(&error));
-    app.run(|_, event| {
+    app.run(|app, event| {
         if let RunEvent::Exit = event {
             platform::notify_area::set_active(false);
             taskbar::set_active(false);
             window::destroy();
+            tools::end(app);
             log::info!("Stopped");
         }
     });
@@ -152,9 +173,12 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     // Before the watcher, which reports the battery to it.
     island::start(app)?;
     weather::start(app); // Before the network, which reports to it.
+    app.manage(wallpapers::Wallpapers::default());
+    wallpapers::follow(app);
     system::start(app);
     app.manage(notifications::Notifications::default());
     app.manage(shelf::Shelf::default());
+    app.manage(tools::Tools::default());
     clipboard::start(app, app.state::<DockState>().preferences().clipboard)?;
     todos::start(app)?;
 
@@ -235,11 +259,13 @@ fn on_shell_event(app: &AppHandle, event: ShellEvent) {
         ShellEvent::Resumed => {
             island::with(app, |island| island.timer.recheck());
             todos::recheck(app);
+            wallpapers::follow(app);
             events::clock(app);
             refresh_surroundings(app); // A slideshow may have moved on.
         }
         ShellEvent::ClockChanged => {
             todos::recheck(app);
+            wallpapers::follow(app);
             events::clock(app);
         }
         ShellEvent::Metrics(metrics) => events::metrics(app, metrics),

@@ -72,7 +72,7 @@ impl Shelf {
         self.items.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn add(&self, app: &AppHandle, paths: Vec<PathBuf>) {
+    pub fn add(&self, app: &AppHandle, paths: Vec<PathBuf>) {
         if paths.is_empty() {
             return events::shelf_unread(app);
         }
@@ -117,6 +117,12 @@ impl Shelf {
         };
         self.change(app, |items| items.set_kind(id, Kind::Missing));
         Err(problem)
+    }
+
+    /// Those that are still there, latest first.
+    pub fn files(&self, app: &AppHandle) -> Vec<PathBuf> {
+        self.refresh(app);
+        self.items().present().0
     }
 
     /// Puts one of them, or all, on the clipboard, to be pasted as copies.

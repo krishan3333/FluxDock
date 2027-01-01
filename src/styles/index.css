@@ -297,6 +297,10 @@
     animation: none;
   }
 
+  .picture-enter {
+    animation: picture-enter 240ms ease-out;
+  }
+
   :root[data-flat] :is(.capsule, .menu) {
     box-shadow: none;
   }
@@ -316,5 +320,11 @@
   from {
     opacity: 0;
     transform: translateY(12px) scale(0.94);
+  }
+}
+
+@keyframes picture-enter {
+  from {
+    opacity: 0;
   }
 }

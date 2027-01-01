@@ -54,6 +54,15 @@ pub enum Error {
     WeatherOff,
     #[error("Type between 2 and 80 letters")]
     PlaceName,
+    /// Anything else worth telling the user, in words for them.
+    #[error("{0}")]
+    Told(String),
+}
+
+impl Error {
+    pub fn told(text: impl Into<String>) -> Self {
+        Self::Told(text.into())
+    }
 }
 
 /// Commands report errors to the UI as plain text.

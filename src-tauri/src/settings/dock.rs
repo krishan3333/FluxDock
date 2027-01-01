@@ -6,8 +6,11 @@ use serde_json::{Map, Value};
 use super::places::Places;
 use crate::{
     system::Widget,
+    wallpapers::Section,
     weather::{TemperatureUnit, WeatherPlace},
 };
+
+const MOST_COLORS: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -171,6 +174,13 @@ pub struct DockPreferences {
     /// Hidden rather than shown, so that pages of later versions appear by themselves.
     pub hidden_tabs: Vec<HubTab>,
 
+    /// Asks a few services for pictures. Off until the user turns it on.
+    pub online_wallpapers: bool,
+    /// The section a new wallpaper comes from every day, while the above is on.
+    pub daily_wallpaper: Option<Section>,
+    /// Colours picked from the screen, latest first, written like `#a78bfa`.
+    pub recent_colors: Vec<String>,
+
     // Applications
     pub launcher_button: bool,
     /// Applications that are open but not pinned.
@@ -224,6 +234,9 @@ impl Default for DockPreferences {
             weather_place: None,
             temperature_unit: TemperatureUnit::Region,
             hidden_tabs: Vec::new(),
+            online_wallpapers: false,
+            daily_wallpaper: None,
+            recent_colors: Vec::new(),
             launcher_button: true,
             running_apps: true,
             group_windows: true,
@@ -282,6 +295,8 @@ impl DockPreferences {
             new
         });
         self.places.tidy();
+        self.recent_colors.retain(|color| is_color(color));
+        self.recent_colors.truncate(MOST_COLORS);
         self.weather_place = self.weather_place.and_then(WeatherPlace::checked);
         self
     }
@@ -512,6 +527,17 @@ mod tests {
             .with(fields(json!({ "weatherPlace": null })))
             .unwrap();
         assert_eq!(gone.weather_place, None);
+    }
+
+    #[test]
+    fn no_wallpaper_comes_from_the_internet_until_asked_for() {
+        let fresh = DockPreferences::default();
+        assert!(!fresh.online_wallpapers && fresh.daily_wallpaper.is_none());
+        let read = lenient(json!({ "onlineWallpapers": true, "dailyWallpaper": "gone",
+            "recentColors": ["#aabbcc", "red", "#AABBCC"] }))
+        .unwrap();
+        assert!(read.online_wallpapers && read.daily_wallpaper.is_none());
+        assert_eq!(read.recent_colors, ["#aabbcc", "#AABBCC"]);
     }
 
     #[test]
