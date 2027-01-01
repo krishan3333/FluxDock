@@ -1,9 +1,8 @@
 import { Check, Image, Pipette, X } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useMemo, useState } from "react";
 import { dock } from "../../services/dock";
 import { settings } from "../../services/settings";
 import { useDockStore } from "../../stores/dockStore";
-import { useLauncherStore } from "../../stores/launcherStore";
 import {
   attempt,
   resetSettings,
@@ -31,10 +30,25 @@ import { MusicSettings } from "./MusicSettings";
 import { WallpaperSettings } from "./WallpaperSettings";
 import { WeatherSettings } from "./WeatherSettings";
 
+interface ShortcutRowProps {
+  name: ComponentProps<typeof ShortcutButton>["name"];
+  title: string;
+  hint?: string;
+}
+
+/** Says beside the shortcut itself why new keys were refused. */
+function ShortcutRow({ name, title, hint }: ShortcutRowProps) {
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <Row title={title} hint={problem ?? hint}>
+      <ShortcutButton name={name} onProblem={setProblem} />
+    </Row>
+  );
+}
+
 export function General() {
   const [preferences, change] = usePreferences();
   const launchOnStartup = useSettingsStore((state) => state.launchOnStartup);
-  const problem = useLauncherStore((state) => state.problem);
   const displays = useDockStore((state) => state.displays);
   const current = displays.find((display) => display.current);
   return (
@@ -88,9 +102,7 @@ export function General() {
         )}
       </Card>
       <Card title="Launcher">
-        <Row title="Keyboard shortcut" hint={problem ?? "Click it, then press the new keys"}>
-          <ShortcutButton />
-        </Row>
+        <ShortcutRow name="launcherShortcut" title="Keyboard shortcut" hint="Click it, then press the new keys" />
         <SwitchRow
           title="Show the launcher button"
           checked={preferences.launcherButton}
@@ -117,15 +129,17 @@ export function General() {
         />
       </Card>
       <Card title="More shortcuts">
-        <Row title="Switch windows" hint="Hold the first key and press the other again for the next window">
-          <ShortcutButton name="switcherShortcut" />
-        </Row>
-        <Row title="Preview a file" hint="Shows the file that is selected in File Explorer">
-          <ShortcutButton name="previewShortcut" />
-        </Row>
-        <Row title="Open the hub">
-          <ShortcutButton name="hubShortcut" />
-        </Row>
+        <ShortcutRow
+          name="switcherShortcut"
+          title="Switch windows"
+          hint="Hold the first key and press the other again for the next window"
+        />
+        <ShortcutRow
+          name="previewShortcut"
+          title="Preview a file"
+          hint="Shows the file that is selected in File Explorer"
+        />
+        <ShortcutRow name="hubShortcut" title="Open the hub" />
         <SwitchRow
           title="Open dock apps with Alt+Shift+1 to 9"
           hint="In the order of the dock"
@@ -171,9 +185,7 @@ export function General() {
           onChange={(clipboard) => change({ clipboard })}
         />
         {preferences.clipboard && (
-          <Row title="Keyboard shortcut" hint="Click it, then press the new keys">
-            <ShortcutButton name="clipboardShortcut" />
-          </Row>
+          <ShortcutRow name="clipboardShortcut" title="Keyboard shortcut" hint="Click it, then press the new keys" />
         )}
       </Card>
       <ShelfSettings />

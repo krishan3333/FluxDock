@@ -32,7 +32,9 @@ export async function stepFile(step: number) {
   try {
     const next = await files.nearby(preview.file.id, step);
     // Another one may have been chosen in the meantime.
-    if (getState().preview === preview) setState({ preview: next });
+    if (getState().preview !== preview) return;
+    setState({ preview: next });
+    useLauncherStore.setState({ problem: null }); // It was about the other file.
   } catch (error) {
     useLauncherStore.setState({ problem: String(error) });
   }

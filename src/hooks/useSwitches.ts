@@ -23,16 +23,25 @@ export function useSwitches<K extends string, T extends Record<K, boolean | null
   const asked = useRef(0);
   const busy = useRef(new Set<K>());
 
-  const look = useCallback(async () => {
+  const latest = useRef(Promise.resolve());
+
+  /** Done once there is an answer that was asked for now or later. */
+  const look = useCallback(() => {
     const turn = ++asked.current;
-    try {
-      const next = await read();
-      if (turn !== asked.current) return; // A later answer counts.
-      memory.last = next;
-      setKnown(next);
-    } catch (error) {
-      console.warn("No answer about the switches", error);
-    }
+    const answer = async () => {
+      try {
+        const next = await read();
+        if (turn === asked.current) {
+          memory.last = next;
+          setKnown(next);
+        }
+      } catch (error) {
+        console.warn("No answer about the switches", error);
+      }
+      // A later answer counts.
+      if (turn !== asked.current) await latest.current;
+    };
+    return (latest.current = answer());
   }, [read, memory]);
   usePoll(look, INTERVAL);
 

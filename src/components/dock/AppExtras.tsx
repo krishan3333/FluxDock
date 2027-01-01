@@ -5,6 +5,7 @@ import { appMenu } from "../../services/appMenu";
 import { refreshRegions } from "../../services/regions";
 import { tellProblem } from "../../stores/dropStore";
 import type { JumpItem, JumpSection } from "../../types/ipc";
+import { useDoubt } from "../../utils/confirm";
 import { MenuHeading, MenuItem, MenuSeparator } from "../common/Menu";
 
 /**
@@ -77,6 +78,7 @@ const CONFIRM_MS = 5_000;
 export function EndTask({ appId, close }: { appId: string; close: () => void }) {
   const [possible, setPossible] = useState(false);
   const [asking, setAsking] = useState(false);
+  const doubt = useDoubt();
   useEffect(() => {
     let current = true;
     appMenu.canEnd(appId).then(
@@ -98,8 +100,13 @@ export function EndTask({ appId, close }: { appId: string; close: () => void }) 
   return (
     <MenuItem
       icon={OctagonX}
+      onKeyDown={doubt.onKeyDown}
       onSelect={() => {
-        if (!asking) return setAsking(true);
+        if (!asking) {
+          doubt.ask();
+          return setAsking(true);
+        }
+        if (doubt.isTooSoon()) return;
         close();
         appMenu.end(appId).catch((error: unknown) => tellProblem({ kind: "app", id: appId }, error));
       }}

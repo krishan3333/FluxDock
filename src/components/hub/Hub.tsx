@@ -1,4 +1,4 @@
-import { Settings2 } from "lucide-react";
+import { CircleAlert, Settings2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { type KeyboardEvent, Suspense, useRef } from "react";
 import { useMotionTokens } from "../../hooks/useShape";
@@ -6,7 +6,9 @@ import { dock } from "../../services/dock";
 import { useDockStore } from "../../stores/dockStore";
 import { closeLauncher, useLauncherStore } from "../../stores/launcherStore";
 import type { HubTab } from "../../types/ipc";
+import { Guard } from "../common/Guard";
 import { Panel } from "../launcher/Panel";
+import { Empty, HubButton } from "./parts";
 import { HUB_PAGES } from "./tabs";
 
 const WIDTH = 860;
@@ -20,14 +22,19 @@ export function Hub() {
   const list = useRef<HTMLDivElement>(null);
   const shown = HUB_PAGES.filter(({ tab }) => !hidden.includes(tab));
   // One that is hidden can still be asked for by name.
-  const page = HUB_PAGES.find(({ tab }) => tab === chosen) ?? HUB_PAGES[0]!;
+  const page = HUB_PAGES.find(({ tab }) => tab === chosen) ?? shown[0] ?? HUB_PAGES[0]!;
+  // The keyboard has to be able to get to the tabs from there, too.
+  const reachable = shown.includes(page) ? page : shown[0];
   const open = (tab: HubTab) => useLauncherStore.setState({ tab });
 
   const step = (by: number) => {
     const index = shown.findIndex(({ tab }) => tab === page.tab);
     const next = shown[(index + by + shown.length) % shown.length];
-    if (next) open(next.tab);
-    return next;
+    if (!next || !list.current) return;
+    open(next.tab);
+    // A page must not take the keyboard from someone passing by.
+    list.current.dataset.stepping = "";
+    list.current.querySelector<HTMLElement>(`[data-tab="${next.tab}"]`)?.focus();
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -56,10 +63,7 @@ export function Hub() {
               const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
               if (!by) return;
               event.preventDefault();
-              // A page must not take the keyboard from someone passing by.
-              event.currentTarget.dataset.stepping = "";
-              const next = step(by);
-              if (next) list.current?.querySelector<HTMLElement>(`[data-tab="${next.tab}"]`)?.focus();
+              step(by);
             }}
           >
             {shown.map(({ tab, name, icon: Icon }) => {
@@ -71,10 +75,10 @@ export function Hub() {
                   role="tab"
                   data-tab={tab}
                   // The panel has just taken the keyboard, which has to be somewhere.
-                  autoFocus={selected}
+                  autoFocus={tab === reachable?.tab}
                   aria-selected={selected}
                   aria-controls="hub-page"
-                  tabIndex={selected ? 0 : -1}
+                  tabIndex={tab === reachable?.tab ? 0 : -1}
                   className={`relative flex h-10 items-center gap-3 rounded-xl px-3 text-left text-[13px] transition-colors duration-150 ${
                     selected ? "text-on-accent font-semibold" : "text-ink-muted hover:text-ink hover:bg-tint/6"
                   }`}
@@ -120,9 +124,20 @@ export function Hub() {
               <p className="text-ink-muted">{page.about}</p>
             </header>
             <div className="menu-scroll min-h-0 flex-1 overflow-y-auto px-5 pb-5">
-              <Suspense>
-                <Page />
-              </Suspense>
+              <Guard
+                fallback={(retry) => (
+                  <Empty icon={CircleAlert} title="This page could not be shown">
+                    <p>Everything else goes on as before.</p>
+                    <HubButton className="text-ink mt-4" onClick={retry}>
+                      Try again
+                    </HubButton>
+                  </Empty>
+                )}
+              >
+                <Suspense>
+                  <Page />
+                </Suspense>
+              </Guard>
             </div>
           </motion.div>
         </AnimatePresence>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FoundFile } from "../types/ipc";
 import { formatSize, shortFolder } from "./files";
-import { findAll, withFiles } from "./palette";
+import { findAll, indexOfKey, keyAt, withFiles } from "./palette";
 
 describe("files", () => {
   it("shortens long folders in the middle", () => {
@@ -24,5 +24,17 @@ describe("files", () => {
     const titles = (found: FoundFile[]) => withFiles(findAll(inputs), found).map(({ title }) => title);
     expect(titles([])).toEqual(["Commands", "Look elsewhere"]);
     expect(titles([file])).toEqual(["Commands", "Files", "Look elsewhere"]);
+  });
+
+  it("keeps an entry selected when files come before it", () => {
+    const file: FoundFile = { id: 4, name: "lock.txt", folder: "D:\\a", isFolder: false };
+    const before = findAll({ query: "lock", apps: [], docked: [], muted: false, awake: false, webSearch: "off" });
+    const last = before.reduce((sum, section) => sum + (section.kind === "apps" ? section.apps : section.rows).length, -1);
+    const key = keyAt(before, last)!;
+    expect(indexOfKey(before, key)).toBe(last);
+    expect(indexOfKey(withFiles(before, [file]), key)).toBe(last + 1);
+    expect(keyAt(before, last + 1)).toBeNull();
+    expect(keyAt(before, -1)).toBeNull();
+    expect(indexOfKey(before, "gone")).toBe(-1);
   });
 });

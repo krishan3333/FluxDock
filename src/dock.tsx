@@ -1,4 +1,5 @@
 import { Dock } from "./components/dock/Dock";
+import { Recovery } from "./components/dock/Recovery";
 import { Root } from "./Root";
 import { connectBadges } from "./stores/badgeStore";
 import { connectBin } from "./stores/binStore";
@@ -41,6 +42,8 @@ export function connect() {
 
 export const view = (
   <Root>
-    <Dock />
+    <Recovery>
+      <Dock />
+    </Recovery>
   </Root>
 );

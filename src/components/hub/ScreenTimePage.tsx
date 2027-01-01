@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Equal, Hourglass, Trash2, TrendingDown, TrendingUp } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { screenTime } from "../../services/screenTime";
 import { useDockStore } from "../../stores/dockStore";
 import { useSystemStore } from "../../stores/systemStore";
@@ -321,21 +321,34 @@ interface FooterProps {
 
 function Footer({ on, keep, onStop, onDelete }: FooterProps) {
   const [asking, setAsking] = useState(false);
+  /** The button that asked gets the keyboard back. */
+  const answered = useRef(false);
+  const answer = () => {
+    answered.current = true;
+    setAsking(false);
+  };
   return (
-    <div className="flex min-h-8 items-center justify-between gap-4 px-1">
+    <div
+      className="flex min-h-8 items-center justify-between gap-4 px-1"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !asking) return;
+        event.stopPropagation(); // It would close the hub.
+        answer();
+      }}
+    >
       <p className="text-ink-muted text-[11px]">
         {asking ? "Every day that was counted will be gone for good." : `Kept for ${keep}, encrypted, on this computer only.`}
       </p>
       <div className="flex shrink-0 gap-2">
         {asking ? (
           <>
-            <HubButton autoFocus onClick={() => setAsking(false)}>
+            <HubButton autoFocus onClick={answer}>
               Cancel
             </HubButton>
             <HubButton
               primary
               onClick={() => {
-                setAsking(false);
+                answer();
                 onDelete();
               }}
             >
@@ -345,7 +358,7 @@ function Footer({ on, keep, onStop, onDelete }: FooterProps) {
         ) : (
           <>
             {on && <HubButton onClick={onStop}>Stop counting</HubButton>}
-            <HubButton icon={Trash2} onClick={() => setAsking(true)}>
+            <HubButton icon={Trash2} autoFocus={answered.current} onClick={() => setAsking(true)}>
               Delete…
             </HubButton>
           </>

@@ -31,7 +31,8 @@ import type { SystemPage } from "../../types/ipc";
 import { useClock } from "../../hooks/useClock";
 import { useFoundFiles, useRecentFiles } from "../../hooks/useFiles";
 import { type Direction, moveSelection } from "../../utils/grid";
-import { countOf, fileRow, findAll, type Row, type Section, withFiles } from "../../utils/palette";
+import { useDoubt } from "../../utils/confirm";
+import { countOf, fileRow, findAll, indexOfKey, keyAt, type Row, type Section, withFiles } from "../../utils/palette";
 import { ActionRow } from "./ActionRow";
 import { AppTile, tileId } from "./AppTile";
 import { Hero } from "./Hero";
@@ -58,6 +59,7 @@ export function Launcher() {
     useShallow(({ apps, recent, problem }) => ({ apps, recent, problem })),
   );
   const docked = useDockStore((state) => state.apps);
+  const keepsFiles = useDockStore((state) => state.preferences.recentFiles);
   const webSearch = useDockStore((state) => state.preferences.webSearch);
   const muted = useIslandStore((state) => state.volume?.muted ?? false);
   const awake = useIslandStore((state) => state.awake);
@@ -66,6 +68,9 @@ export function Launcher() {
   const now = useClock();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(-1);
+  /** The entry that was gone to. It stays selected when others come before it. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const doubt = useDoubt();
   /** The row that waits to be chosen a second time. */
   const [asking, setAsking] = useState<string | null>(null);
   const [entering, setEntering] = useState(true);
@@ -121,7 +126,8 @@ export function Launcher() {
   }, [apps, pinned, recent, query, docked, muted, awake, webSearch, locale, hour24, now, found, showsAll, fresh, recentFiles]);
   const columns = start ? START_COLUMNS : COLUMNS;
   const total = sections.reduce((sum, section) => sum + countOf(section), 0);
-  const current = Math.min(selected, total - 1);
+  const at = picked === null ? -1 : indexOfKey(sections, picked);
+  const current = at >= 0 ? at : Math.min(selected, total - 1);
   // The keyboard may be ahead of the scrolling.
   const limit = Math.max(batches * BATCH, current + BATCH);
   const more = limit < total;
@@ -138,11 +144,15 @@ export function Launcher() {
 
   const choose = useCallback(
     (row: Row) => {
-      if (row.confirm && asking !== row.id) return setAsking(row.id);
+      if (row.confirm && asking !== row.id) {
+        doubt.ask();
+        return setAsking(row.id);
+      }
+      if (row.confirm && doubt.isTooSoon()) return;
       setAsking(null);
       void runRow(row);
     },
-    [asking],
+    [asking, doubt],
   );
 
   const open = (elevated: boolean, inFolder: boolean) => {
@@ -169,6 +179,7 @@ export function Launcher() {
   const showAll = (showsAll: boolean) => {
     setShowsAll(showsAll);
     setSelected(-1);
+    setPicked(null);
     setBatches(1);
     document.querySelector<HTMLElement>(`[aria-controls="${RESULTS}"]`)?.focus();
   };
@@ -192,13 +203,13 @@ export function Launcher() {
     } else if (event.key === "ArrowUp" || event.key === "ArrowDown" || (current >= 0 && !query && isSideways(event.key))) {
       event.preventDefault();
       setAsking(null);
-      setSelected(
-        moveSelection(
-          sections.map((section) => ({ count: countOf(section), columns: section.kind === "apps" ? columns : 1 })),
-          current,
-          event.key as Direction,
-        ),
+      const next = moveSelection(
+        sections.map((section) => ({ count: countOf(section), columns: section.kind === "apps" ? columns : 1 })),
+        current,
+        event.key as Direction,
       );
+      setSelected(next);
+      setPicked(keyAt(sections, next));
     }
   };
 
@@ -268,6 +279,7 @@ export function Launcher() {
           setAsking(null);
           // The best match is ready to be opened.
           setSelected(event.target.value.trim() ? 0 : -1);
+          setPicked(null);
         }}
       >
         <button
@@ -299,7 +311,7 @@ export function Launcher() {
             </div>
             <div className="flex min-h-0 flex-col pb-3">
               <div className="min-h-0 flex-1 overflow-hidden">
-                {aside?.length ? aside : <p className="text-ink-muted px-2 pt-2 leading-relaxed">Files you open will be listed here.</p>}
+                {aside?.length ? aside : keepsFiles && <p className="text-ink-muted px-2 pt-2 leading-relaxed">Files you open will be listed here.</p>}
               </div>
               <Folders />
             </div>

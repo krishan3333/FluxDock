@@ -145,7 +145,10 @@ export function Programs({ programs, onProblem }: ProgramsProps) {
               program={program}
               step={ending?.id === program.id ? ending.step : null}
               onAsk={() => setEnding({ id: program.id, step: "asking" })}
-              onCancel={() => setEnding(null)}
+              onCancel={() => {
+                setEnding(null);
+                requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-ends="${CSS.escape(program.id)}"]`)?.focus());
+              }}
               onEnd={(force) => void end(program.id, force)}
             />
           ))}
@@ -194,7 +197,14 @@ function ProgramRow({ program, step, onAsk, onCancel, onEnd }: ProgramRowProps) 
 
   if (step) {
     return (
-      <li className={`${row} bg-tint/7 gap-2 pr-1.5`}>
+      <li
+        className={`${row} bg-tint/7 gap-2 pr-1.5`}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || step === "closing") return;
+          event.stopPropagation(); // It would close the hub.
+          onCancel();
+        }}
+      >
         {label}
         <span role="status" className="text-ink-muted shrink-0">
           {{ asking: "Unsaved work may be lost", closing: "Closing…", staying: "Still open. It may be asking something" }[step]}
@@ -231,6 +241,7 @@ function ProgramRow({ program, step, onAsk, onCancel, onEnd }: ProgramRowProps) 
             type="button"
             aria-label={`End ${name}`}
             title="End task"
+            data-ends={program.id}
             className="text-ink-muted hover:text-ink grid size-7 place-items-center rounded-full opacity-60 transition duration-150 group-hover/program:opacity-100 hover:bg-tint/12 focus-visible:opacity-100 active:scale-90"
             onClick={onAsk}
           >

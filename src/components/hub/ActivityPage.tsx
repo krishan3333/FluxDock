@@ -19,7 +19,8 @@ function useReadings() {
   const visible = useIslandStore((state) => state.visible);
   const [readings, setReadings] = useState<Reading[]>([]);
   const [latest, setLatest] = useState<Activity | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  /** Why the last reading failed. */
+  const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -30,10 +31,11 @@ function useReadings() {
         const next = await activity.read();
         if (!current) return;
         setLatest(next);
+        setFailed(null);
         setReadings((readings) => [...readings.slice(1 - READINGS), next]);
       } catch (error) {
         console.error("Could not measure", error);
-        if (current) setProblem(String(error));
+        if (current) setFailed(String(error));
       }
       if (current) timer = setTimeout(() => (reading = read()), INTERVAL);
     };
@@ -46,11 +48,13 @@ function useReadings() {
     };
   }, [visible]);
 
-  return { readings, latest, problem, setProblem };
+  return { readings, latest, failed };
 }
 
 export default function ActivityPage() {
-  const { readings, latest, problem, setProblem } = useReadings();
+  const { readings, latest, failed } = useReadings();
+  const [trouble, setProblem] = useState<string | null>(null);
+  const problem = trouble ?? failed;
   const [drives, setDrives] = useState<Drive[]>([]);
   const letters = latest?.drives;
   const asked = useRef(0);

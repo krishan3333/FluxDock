@@ -93,6 +93,29 @@ export const fileRow = (file: FoundFile): Row => ({
   action: { kind: "file", id: file.id },
 });
 
+/** Names an entry. An application can be in several sections. */
+export function keyAt(sections: readonly Section[], index: number): string | null {
+  for (const section of sections) {
+    const entries: readonly { id: string }[] = section.kind === "apps" ? section.apps : section.rows;
+    const entry = entries[index];
+    if (entry) return `${section.title}/${entry.id}`;
+    index -= entries.length;
+  }
+  return null;
+}
+
+/** Where that entry is now, or -1. */
+export function indexOfKey(sections: readonly Section[], key: string): number {
+  let before = 0;
+  for (const section of sections) {
+    const entries: readonly { id: string }[] = section.kind === "apps" ? section.apps : section.rows;
+    const index = entries.findIndex(({ id }) => `${section.title}/${id}` === key);
+    if (index >= 0) return before + index;
+    before += entries.length;
+  }
+  return -1;
+}
+
 /** Files arrive a moment later, so they go below what is there already. */
 export function withFiles(sections: readonly Section[], found: readonly FoundFile[]): Section[] {
   if (found.length === 0) return [...sections];

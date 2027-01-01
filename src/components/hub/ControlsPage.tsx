@@ -34,11 +34,13 @@ export default function ControlsPage() {
   // keyboard with nobody, and keys would reach neither the page nor the hub.
   useEffect(() => {
     if (!page) return;
-    const onKeyDown = ({ key }: KeyboardEvent) => {
-      if (key === "Escape" && document.activeElement === document.body) setPage(null);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.target !== document.body) return;
+      event.stopPropagation(); // It would close the hub.
+      setPage(null);
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [page]);
 
   // The old page is still there for a moment, so the new one asks for it itself.

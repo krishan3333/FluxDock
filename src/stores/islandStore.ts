@@ -97,6 +97,8 @@ export const useIslandStore = create<IslandStore>()((set, get) => ({
     // The controls already show what the news was about.
     if (expanded) dropGlances();
     set({ expanded });
+    // They do not show what begins soon, so that waits until they are closed.
+    if (!expanded && get().glances.includes("event")) expire("event", GLANCE_MS.event);
   },
 
   setVolume: (value) => {
@@ -214,7 +216,7 @@ function dropGlance(kind: Glance) {
 function dropGlances() {
   for (const timeout of timeouts.values()) clearTimeout(timeout);
   timeouts.clear();
-  setState({ glances: [] });
+  setState(({ glances }) => ({ glances: glances.filter((kind) => kind === "event") }));
 }
 
 export function glance(kind: Glance) {
@@ -222,7 +224,7 @@ export function glance(kind: Glance) {
   if (muffled.includes(kind)) return;
   if (kind === "volume" && (expanded || volumeCardOpen())) return;
   if (!glances.includes(kind)) setState({ glances: [...glances, kind] });
-  if (!held) expire(kind, GLANCE_MS[kind]);
+  if (!held && !(expanded && kind === "event")) expire(kind, GLANCE_MS[kind]);
 }
 
 /** The user has seen it. */
@@ -231,9 +233,12 @@ export const dismissEvent = () => dropGlance("event");
 export function holdGlances(hold: boolean) {
   if (held === hold) return;
   held = hold;
-  for (const kind of getState().glances) {
+  const { glances, expanded } = getState();
+  for (const kind of glances) {
     if (hold) clearTimeout(timeouts.get(kind));
-    else expire(kind, RELEASE_MS);
+    // The pointer may only have passed by, and nobody should miss an event.
+    else if (kind !== "event") expire(kind, RELEASE_MS);
+    else if (!expanded) expire(kind, GLANCE_MS.event);
   }
 }
 

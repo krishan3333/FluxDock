@@ -12,8 +12,16 @@ const READY: Partial<Record<Name, "shortcutReady" | "clipboardShortcutReady">> =
   clipboardShortcut: "clipboardShortcutReady",
 };
 
+interface ShortcutButtonProps {
+  name?: Name;
+  /** Told why new keys were refused, and `null` once some were taken. In the launcher it has a place of its own. */
+  onProblem?: (problem: string | null) => void;
+}
+
+const tellLauncher = (problem: string | null) => useLauncherStore.setState({ problem });
+
 /** Shows a global shortcut and records a new one. */
-export function ShortcutButton({ name = "launcherShortcut" }: { name?: Name }) {
+export function ShortcutButton({ name = "launcherShortcut", onProblem = tellLauncher }: ShortcutButtonProps) {
   const shortcut = useDockStore((state) => state.preferences[name]);
   const setPreferences = useDockStore((state) => state.setPreferences);
   const ready = READY[name];
@@ -30,14 +38,17 @@ export function ShortcutButton({ name = "launcherShortcut" }: { name?: Name }) {
       if (!keys) return;
       setRecording(false);
       setPreferences({ [name]: keys }).then(
-        () => useLauncherStore.setState({ ...(ready && { [ready]: true }), problem: null }),
-        (error: unknown) => useLauncherStore.setState({ problem: String(error) }),
+        () => {
+          if (ready) useLauncherStore.setState({ [ready]: true });
+          onProblem(null);
+        },
+        (error: unknown) => onProblem(String(error)),
       );
     };
     // Before the search box sees it.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [name, ready, recording, setPreferences]);
+  }, [name, onProblem, ready, recording, setPreferences]);
 
   const button = (
     <button
@@ -61,7 +72,7 @@ export function ShortcutButton({ name = "launcherShortcut" }: { name?: Name }) {
         type="button"
         aria-label={`Remove the shortcut ${shortcut}`}
         className="text-ink-muted hover:text-ink grid size-8 place-items-center rounded-lg transition-colors duration-100 hover:bg-tint/8"
-        onClick={() => void setPreferences({ [name]: "" })}
+        onClick={() => setPreferences({ [name]: "" }).then(() => onProblem(null), (error: unknown) => onProblem(String(error)))}
       >
         <X size={14} />
       </button>

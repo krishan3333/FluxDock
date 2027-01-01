@@ -18,32 +18,45 @@ const takesKeyboard = () => !document.activeElement?.closest("[data-stepping]");
 
 /** Writes down what is typed by itself, and what is left when the page closes. */
 function useAutosave(onSaved: (notes: Notes) => void, onProblem: (problem: string) => void) {
-  const unsaved = useRef<{ id: number; text: string } | null>(null);
+  /** Texts by the id of their note. One that could not be saved stays here. */
+  const unsaved = useRef(new Map<number, string>());
   const timeout = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** One after the other, so that an older text never ends up on top. */
+  const last = useRef(Promise.resolve());
 
   const save = useCallback(() => {
     clearTimeout(timeout.current);
     timeout.current = undefined;
-    const note = unsaved.current;
-    if (!note) return;
-    unsaved.current = null;
-    service.write(note.id, note.text).then(onSaved, (error: unknown) => {
-      // It is tried again with the next letter, or when the page closes.
-      unsaved.current ??= note;
-      onProblem(String(error));
+    last.current = last.current.then(async () => {
+      const waiting = [...unsaved.current];
+      unsaved.current.clear();
+      let view: Notes | null = null;
+      let problem: string | null = null;
+      for (const [id, text] of waiting) {
+        try {
+          view = await service.write(id, text);
+        } catch (error) {
+          // It is tried again with the next letter, or when the page closes.
+          if (!unsaved.current.has(id)) unsaved.current.set(id, text);
+          problem = String(error);
+        }
+      }
+      if (view) onSaved(view);
+      if (problem) onProblem(problem);
     });
+    return last.current;
   }, [onSaved, onProblem]);
 
   const edit = useCallback(
     (id: number, text: string) => {
-      unsaved.current = { id, text };
-      timeout.current ??= setTimeout(save, SAVE_MS);
+      unsaved.current.set(id, text);
+      timeout.current ??= setTimeout(() => void save(), SAVE_MS);
     },
     [save],
   );
 
-  useEffect(() => () => save(), [save]);
-  return { edit, save };
+  useEffect(() => () => void save(), [save]);
+  return { edit, save, unsaved };
 }
 
 export default function NotesPage() {
@@ -59,7 +72,7 @@ export default function NotesPage() {
     setNotes(view?.notes ?? []);
     setProblem(view?.problem ?? null);
   }, []);
-  const { edit, save } = useAutosave(show, setProblem);
+  const { edit, save, unsaved } = useAutosave(show, setProblem);
 
   useEffect(() => {
     let gone = false;
@@ -89,12 +102,16 @@ export default function NotesPage() {
   // The list follows the letters without waiting for them to be saved.
   const saved = notes ?? [];
   const isNew = !saved.some(({ id }) => id === open.id);
-  const all = saved.map((note) => (note.id === open.id ? { ...note, text: open.text } : note));
+  const typed = (id: number) => (id === open.id ? open.text : unsaved.current.get(id));
+  const all = saved.map((note) => ({ ...note, text: typed(note.id) ?? note.text }));
+  for (const [id, text] of unsaved.current) {
+    if (id !== open.id && text.trim() && !saved.some((note) => note.id === id)) all.unshift({ id, text, changedAt: id });
+  }
   if (isNew && (open.text || saved.length > 0)) all.unshift({ ...open, changedAt: Date.now() });
   const shown = query.trim() ? searchNotes(all, query) : all;
 
   const pick = (note: { id: number; text: string }, focus = true) => {
-    save();
+    void save();
     setOpen(note);
     if (focus) requestAnimationFrame(() => editor.current?.focus());
   };
@@ -104,11 +121,12 @@ export default function NotesPage() {
     else editor.current?.focus();
   };
   const remove = async (note: Note) => {
-    save(); // So that undo brings back all of it.
     const index = all.findIndex(({ id }) => id === note.id);
     const next = all[index + 1] ?? all[index - 1];
     const fresh = { id: Date.now(), text: "" };
     if (note.id === open.id) setOpen(next ?? fresh);
+    await save(); // So that undo brings back all of it.
+    unsaved.current.delete(note.id);
     if (!note.text.trim()) return;
     try {
       show(await service.remove(note.id));
@@ -190,9 +208,16 @@ export default function NotesPage() {
               setOpen({ id: open.id, text });
               edit(open.id, text);
             }}
-            onBlur={save}
+            onBlur={() => void save()}
           />
-          <Footer note={all.find(({ id }) => id === open.id)} text={open.text} onRemove={(note) => void remove(note)} />
+          <Footer
+            note={all.find(({ id }) => id === open.id)}
+            text={open.text}
+            onRemove={(note) => {
+              void remove(note);
+              editor.current?.focus();
+            }}
+          />
         </div>
       </div>
     </div>
@@ -232,12 +257,17 @@ function NoteList({ notes, open, query, loaded, onPick, onRemove }: NoteListProp
         const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
         const index = notes.findIndex(({ id }) => id === reachable);
         const note = notes[index];
-        if (event.key === "Delete" && note) onRemove(note);
+        const buttons = list.current?.querySelectorAll<HTMLElement>("[data-note]");
+        if (event.key === "Delete" && note) {
+          // The note is about to go, and the keyboard would go with it.
+          (buttons?.[index + 1] ?? buttons?.[index - 1])?.focus();
+          onRemove(note);
+        }
         const next = by && notes[index + by];
         if (!next) return;
         event.preventDefault();
         onPick(next);
-        list.current?.querySelectorAll<HTMLElement>("[data-note]")[index + by]?.focus();
+        buttons?.[index + by]?.focus();
       }}
     >
       {notes.map((note) => {

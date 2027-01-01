@@ -1,6 +1,6 @@
 import { Search } from "lucide-react";
 import { motion, useIsPresent } from "motion/react";
-import { type InputHTMLAttributes, type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type InputHTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMotionTokens } from "../../hooks/useShape";
 import { refreshRegions, trackRegion } from "../../services/regions";
 import { useDockStore } from "../../stores/dockStore";
@@ -47,6 +47,18 @@ export function Panel({ label, width = WIDTH, height = HEIGHT, centered, onKeyDo
     if (!isPresent || !element.current) return;
     return trackRegion(element.current, { radius: RADIUS, blur: glass });
   }, [isPresent, glass]);
+
+  // A button that is gone after it was used leaves the keyboard with nobody.
+  // Its keys are still meant for this panel.
+  useEffect(() => {
+    if (!isPresent) return;
+    const passOn = (event: globalThis.KeyboardEvent) => {
+      if (event.target !== document.body || event.defaultPrevented) return;
+      if (!element.current?.dispatchEvent(new globalThis.KeyboardEvent("keydown", event))) event.preventDefault();
+    };
+    window.addEventListener("keydown", passOn);
+    return () => window.removeEventListener("keydown", passOn);
+  }, [isPresent]);
 
   return (
     <motion.section
