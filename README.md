@@ -9,15 +9,42 @@
   <a href="https://github.com/krishan3333/FluxDock/releases/download/v0.3.0/FluxDock_0.3.0_x64-setup.exe"><strong>Download FluxDock 0.3.0 for free</strong></a> (Windows 11 x64, unsigned)<br>
   <a href="#install">Install</a> ·
   <a href="#new-in-030">New in 0.3.0</a> ·
-  <a href="https://github.com/krishan3333/FluxDock/releases">All releases</a> ·
-  <a href="assets/fluxdock.mp4?raw=true">Watch the 28-second tour</a>
+  <a href="#video-tours">Video tours</a> ·
+  <a href="https://github.com/krishan3333/FluxDock/releases">All releases</a>
 </p>
 
 <p align="center">
-  <a href="assets/fluxdock.mp4?raw=true">
-    <img src="assets/fluxdock.webp" width="100%" alt="FluxDock on two Windows desktops. Hovering over Photos reveals two windows. Clicking the playing song opens the music controls and a focus timer.">
+  <a href="https://github.com/krishan3333/FluxDock/releases/download/v0.3.0/FluxDock-0.3.0-Full-Tour.mp4">
+    <img src="assets/fluxdock-0.3.0.webp" width="100%" alt="FluxDock 0.3.0 preview showing Start, Hub controls, synced lyrics, Notes, file conversion, dock editing and window previews. Click to download the full tour.">
   </a>
 </p>
+
+## Video tours
+
+Download either 1080p MP4. Both tours have on-screen instructions and chapter markers.
+
+| Video | What you’ll see |
+| --- | --- |
+| [**What’s new in 0.3.0**](https://github.com/krishan3333/FluxDock/releases/download/v0.3.0/FluxDock-0.3.0-Whats-New.mp4)<br>1 min · 22.6 MB | See the Start screen, file previews, window switching, drag and drop, widgets, all eight Hub pages and backups. |
+| [**Full feature tour**](https://github.com/krishan3333/FluxDock/releases/download/v0.3.0/FluxDock-0.3.0-Full-Tour.mp4)<br>2 min · 44.5 MB | Learn how to switch windows, set reminders, organise files, convert a picture and customise the dock. Includes the new features in 0.3.0. |
+
+<details>
+<summary>Full tour timestamps</summary>
+
+| Start | Features |
+| --- | --- |
+| 0:03 | Window previews, jump lists and app actions |
+| 0:09 | Start, file search, previews, window switching and shortcuts |
+| 0:27 | Calculations, reminders, calendar and to-dos |
+| 0:38 | Clipboard history, file shelf and drag and drop |
+| 0:46 | Focus timer, playback, per-app volume and battery |
+| 0:56 | CPU and memory, weather and Dynamic Island alerts |
+| 1:06 | Hub controls, music, lyrics and notes |
+| 1:18 | Screen time, Activity, wallpapers, conversion tools and AI assistants |
+| 1:38 | Widgets, dock layout, themes and presets |
+| 1:49 | Backups and restoring the Windows taskbar |
+
+</details>
 
 > [!IMPORTANT]
 > FluxDock hides the Windows taskbar on **all displays** and puts the dock on **one display** of your choice. Press <kbd>Win</kbd> for Start. To [bring the taskbar back](#restore-the-windows-taskbar), open the sliders menu and choose **Quit FluxDock**.
@@ -216,4 +243,4 @@ Before publishing, put the signed installer in `download/`, run `npm run build:s
 
 FluxDock is available under the [MIT License](LICENSE). Dependencies and adapted open-source parts retain their [third-party licenses](THIRD-PARTY-NOTICES.txt).
 
-The demo uses FluxDock’s React components with sample apps, windows and media. The illustrated wallpapers and instrumental soundtrack were created for this tour.
+The video tours use FluxDock’s React components with sample apps, windows, files and activity data. The illustrated wallpapers and instrumental music were created for the demos.

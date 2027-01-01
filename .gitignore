@@ -5,6 +5,7 @@
 /assets/*
 !/assets/dock-preview.png
 !/assets/fluxdock.webp
+!/assets/fluxdock-0.3.0.webp
 !/assets/fluxdock.mp4
 !/assets/reminder.webp
 !/assets/hub.webp
