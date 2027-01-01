@@ -7,6 +7,7 @@ import { IconButton } from "../common/IconButton";
 import { Slider } from "../common/Slider";
 import { Artwork } from "./Artwork";
 import { batteryIcon, volumeIcon } from "./icons";
+import { BluetoothGoneView, BluetoothView, BrightnessView, CapsLockView, WifiView } from "./NewsViews";
 import { NoticeImage, NoticeText } from "./Notices";
 import { Reminder, useReminderLabel } from "./Reminder";
 import { TimerRing } from "./TimerRing";
@@ -17,6 +18,11 @@ export type CompactMode = Exclude<IslandMode, "expanded">;
 const VIEWS: Record<CompactMode, () => ReactNode> = {
   idle: IdleView,
   volume: VolumeView,
+  brightness: BrightnessView,
+  capsLock: CapsLockView,
+  bluetooth: BluetoothView,
+  bluetoothGone: BluetoothGoneView,
+  wifi: WifiView,
   inUse: InUseView,
   microphone: MicrophoneView,
   battery: BatteryView,
@@ -36,7 +42,7 @@ export function Compact({ mode }: { mode: CompactMode }) {
  * A pill that is one large button. Controls inside it opt back in to the
  * pointer, because buttons cannot be nested.
  */
-function Pill({ label, onClick, children }: { label: string; onClick?: () => void; children: ReactNode }) {
+export function Pill({ label, onClick, children }: { label: string; onClick?: () => void; children: ReactNode }) {
   const setExpanded = useIslandStore((state) => state.setExpanded);
   return (
     <>

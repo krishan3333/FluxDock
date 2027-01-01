@@ -9,7 +9,7 @@ const places: Places = {
 };
 const shown = {
   widgets: ["clock" as const, "cpu" as const, "network" as const],
-  island: { enabled: true, media: true, volume: true, microphone: true, battery: true, inUse: true, notifications: false },
+  island: { enabled: true, media: true, volume: true, microphone: true, battery: true, inUse: true, notifications: false, capsLock: true, brightness: true, bluetooth: true, bluetoothGone: false, wifi: false },
   launcherButton: true,
   tray: true,
 };

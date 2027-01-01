@@ -1,6 +1,7 @@
 import { Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLevelSender } from "../../hooks/useLevelSender";
+import { useMuffled } from "../../hooks/useMuffled";
 import { system } from "../../services/system";
 import { Slider } from "../common/Slider";
 
@@ -17,6 +18,7 @@ export function BrightnessRow() {
   const [failed, setFailed] = useState(false);
   const touched = useRef(-SETTLE_MS);
   const sendLevel = useLevelSender(send);
+  useMuffled("brightness");
 
   useEffect(() => {
     let current = true;

@@ -3,9 +3,11 @@
 mod applications;
 mod clipboard;
 mod commands;
+mod controls;
 mod dock;
 mod events;
 mod island;
+mod news;
 mod notifications;
 mod platform;
 mod settings;
@@ -116,6 +118,17 @@ pub fn run() {
             commands::set_output,
             commands::brightness,
             commands::set_brightness,
+            controls::switches,
+            controls::set_switch,
+            controls::screens,
+            controls::set_screen,
+            controls::leave_wifi,
+            controls::bluetooth_devices,
+            controls::connect_bluetooth,
+            controls::aids,
+            controls::set_aid,
+            controls::projecting,
+            controls::set_projection,
             commands::restart_app,
             commands::quit_app,
         ])
@@ -152,6 +165,7 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     // Before the watcher, which reports the battery to it.
     island::start(app)?;
     weather::start(app); // Before the network, which reports to it.
+    app.manage(news::Follower::default()); // As above.
     system::start(app);
     app.manage(notifications::Notifications::default());
     app.manage(shelf::Shelf::default());
@@ -242,6 +256,7 @@ fn on_shell_event(app: &AppHandle, event: ShellEvent) {
             todos::recheck(app);
             events::clock(app);
         }
+        ShellEvent::News(news) => events::news(app, &news),
         ShellEvent::Metrics(metrics) => events::metrics(app, metrics),
         ShellEvent::Activated => {
             if app.state::<DockState>().focused.load(Ordering::Relaxed) {

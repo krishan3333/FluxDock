@@ -315,6 +315,7 @@ pub fn change_preferences(
     }
     if new.island != old.island {
         notifications::refresh(app);
+        crate::news::refresh(app);
     }
     if new.tray != old.tray {
         notify_area::set_active(new.tray);

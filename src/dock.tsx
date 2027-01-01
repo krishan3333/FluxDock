@@ -4,6 +4,7 @@ import { connectClipboard } from "./stores/clipboardStore";
 import { connectDock } from "./stores/dockStore";
 import { connectIsland } from "./stores/islandStore";
 import { connectLauncher } from "./stores/launcherStore";
+import { connectNews } from "./stores/newsStore";
 import { connectPreviews } from "./stores/previewStore";
 import { connectShelf } from "./stores/shelfStore";
 import { connectSystem } from "./stores/systemStore";
@@ -14,6 +15,7 @@ export function connect() {
   const parts = [
     connectDock,
     connectIsland,
+    connectNews,
     connectSystem,
     connectWeather,
     connectLauncher,

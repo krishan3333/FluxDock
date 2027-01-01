@@ -29,7 +29,7 @@ const media = (playing: boolean): Media => ({
   durationMs: 60_000,
   rate: 1,
 });
-const shows = { enabled: true, media: true, volume: true, microphone: true, battery: true, inUse: true, notifications: false };
+const shows = { enabled: true, media: true, volume: true, microphone: true, battery: true, inUse: true, notifications: false, capsLock: true, brightness: true, bluetooth: true, bluetoothGone: false, wifi: false };
 const mode = (inputs: Partial<IslandInputs>) =>
   islandMode({ expanded: false, glances: [], timer: timer("idle"), media: null, listening: false, shows, ...inputs });
 
@@ -45,6 +45,12 @@ describe("island priorities", () => {
   it("shows the most important news first and keeps the rest", () => {
     expect(mode({ glances: ["battery", "volume"] })).toBe("volume");
     expect(mode({ glances: ["battery"] })).toBe("battery");
+  });
+
+  it("tells devices that come from those that go", () => {
+    expect(mode({ glances: ["bluetooth"] })).toBe("bluetooth");
+    expect(mode({ glances: ["bluetoothGone", "wifi"] })).toBe("idle");
+    expect(mode({ glances: ["bluetooth", "capsLock", "brightness"] })).toBe("brightness");
   });
 
   it("leaves out what the user does not want to see", () => {

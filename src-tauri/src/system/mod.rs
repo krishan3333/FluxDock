@@ -12,6 +12,7 @@ use crate::{
     applications::AppIdentity,
     events,
     island::Battery,
+    news,
     platform::{
         mixer::Mixer,
         network, notify_area, power,
@@ -213,7 +214,10 @@ pub fn start(app: &AppHandle) {
     let app = app.clone();
     thread::spawn(move || {
         let handle = app.clone();
-        if let Err(error) = network::watch(move || refresh_network(&handle)) {
+        if let Err(error) = network::watch(move || {
+            refresh_network(&handle);
+            news::network_changed(&handle);
+        }) {
             log::warn!("Could not watch the network: {error}");
         }
         refresh_network(&app);

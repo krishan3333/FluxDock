@@ -386,6 +386,15 @@ const ISLAND_PARTS: { part: keyof IslandPreferences; title: string; hint?: strin
   { part: "inUse", title: "Programs using the microphone or camera" },
   { part: "microphone", title: "Microphone muted or on" },
   { part: "battery", title: "Charger and low battery" },
+  { part: "brightness", title: "Brightness changes" },
+  {
+    part: "capsLock",
+    title: "Caps Lock on or off",
+    hint: "Every other key is ignored, and none is looked at while a game covers the dock",
+  },
+  { part: "bluetooth", title: "Bluetooth devices that connect" },
+  { part: "bluetoothGone", title: "Bluetooth devices that disconnect" },
+  { part: "wifi", title: "Wi-Fi networks joined or left" },
 ];
 
 export function Widgets() {
@@ -443,10 +452,11 @@ export function Widgets() {
           checked={island.enabled}
           onChange={(enabled) => change({ island: { ...island, enabled } })}
         />
-        {ISLAND_PARTS.map(({ part, title }) => (
+        {ISLAND_PARTS.map(({ part, title, hint }) => (
           <SwitchRow
             key={part}
             title={title}
+            hint={hint}
             checked={island[part]}
             disabled={!island.enabled}
             onChange={(shown) => change({ island: { ...island, [part]: shown } })}

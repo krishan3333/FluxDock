@@ -14,10 +14,15 @@ use std::{
 use windows::{
     core::w,
     Win32::{
-        Foundation::{CloseHandle, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+        Foundation::{CloseHandle, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Security::TOKEN_QUERY,
         System::{
             LibraryLoader::GetModuleHandleW,
+            Power::{
+                RegisterPowerSettingNotification, UnregisterPowerSettingNotification, HPOWERNOTIFY,
+                POWERBROADCAST_SETTING,
+            },
+            SystemServices::GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS,
             Threading::{
                 GetCurrentProcessId, OpenProcess, OpenProcessToken,
                 PROCESS_QUERY_LIMITED_INFORMATION,
@@ -28,26 +33,27 @@ use windows::{
             Input::{
                 GetRawInputData,
                 KeyboardAndMouse::{
-                    GetAsyncKeyState, RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS,
-                    MOD_NOREPEAT, VIRTUAL_KEY, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+                    GetAsyncKeyState, GetKeyState, RegisterHotKey, UnregisterHotKey,
+                    HOT_KEY_MODIFIERS, MOD_NOREPEAT, VIRTUAL_KEY, VK_CAPITAL, VK_LBUTTON,
+                    VK_MBUTTON, VK_RBUTTON,
                 },
                 RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER,
-                RIDEV_INPUTSINK, RIDEV_REMOVE, RID_INPUT,
+                RIDEV_INPUTSINK, RIDEV_REMOVE, RID_INPUT, RIM_TYPEKEYBOARD,
             },
             WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DeregisterShellHookWindow, DispatchMessageW,
                 GetAncestor, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowRect,
                 GetWindowThreadProcessId, IsWindowVisible, KillTimer, PostMessageW, RegisterClassW,
                 RegisterShellHookWindow, RegisterWindowMessageW, SendMessageW, SetTimer,
-                TranslateMessage, CHILDID_SELF, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE,
-                EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE,
-                EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
-                EVENT_SYSTEM_MINIMIZESTART, GA_ROOT, HSHELL_HIGHBIT, HSHELL_REDRAW, MSG,
-                OBJID_WINDOW, PBT_APMRESUMEAUTOMATIC, PBT_POWERSETTINGCHANGE,
-                RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_DOWN,
-                WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_DISPLAYCHANGE,
-                WM_HOTKEY, WM_INPUT, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_TIMECHANGE, WM_TIMER,
-                WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
+                TranslateMessage, CHILDID_SELF, DEVICE_NOTIFY_WINDOW_HANDLE, EVENT_OBJECT_CLOAKED,
+                EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE,
+                EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, GA_ROOT, HSHELL_HIGHBIT,
+                HSHELL_REDRAW, MSG, OBJID_WINDOW, PBT_APMRESUMEAUTOMATIC, PBT_POWERSETTINGCHANGE,
+                RI_KEY_BREAK, RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_DOWN,
+                RI_MOUSE_RIGHT_BUTTON_DOWN, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP,
+                WM_DISPLAYCHANGE, WM_HOTKEY, WM_INPUT, WM_POWERBROADCAST, WM_SETTINGCHANGE,
+                WM_TIMECHANGE, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
             },
         },
     },
@@ -66,6 +72,7 @@ use super::{
 use crate::{
     applications::RunningWindow,
     island::Battery,
+    news::News,
     settings::Shortcut,
     system::Metrics,
     utils::{Error, Result},
@@ -99,6 +106,11 @@ const RESERVE_SHORTCUT: u32 = WM_APP + 3;
 const CHECK_FOREGROUND: u32 = WM_APP + 4;
 const FINISH_SHORTCUT: u32 = WM_APP + 5;
 const RELEASE_SHORTCUT: u32 = WM_APP + 6;
+const FOLLOW: u32 = WM_APP + 7;
+
+/// What `FOLLOW` asks for.
+const CAPS_LOCK: usize = 1;
+const BRIGHTNESS: usize = 2;
 
 /// What a global shortcut opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,6 +202,8 @@ pub enum ShellEvent {
     /// Another application came to the front.
     Activated,
     Metrics(Metrics),
+    /// Caps Lock or the brightness of the built-in screen changed.
+    News(News),
     /// The user changed the clock or the time zone.
     ClockChanged,
     /// A global shortcut was pressed.
@@ -220,6 +234,10 @@ struct Context {
     location_hook: Cell<HWINEVENTHOOK>,
     /// The process that hook belongs to.
     followed: Cell<u32>,
+    follows_caps_lock: Cell<bool>,
+    /// Present while changes of the brightness are wanted.
+    brightness_notice: Cell<Option<HPOWERNOTIFY>>,
+    brightness: Cell<Option<u8>>,
 }
 
 thread_local! {
@@ -254,6 +272,12 @@ impl Watcher {
     /// Starts or stops measuring processor and memory load.
     pub fn set_monitoring(self, on: bool) {
         self.post(SET_MONITORING, usize::from(on));
+    }
+
+    /// Starts or stops reporting Caps Lock and the brightness.
+    pub fn follow(self, caps_lock: bool, brightness: bool) {
+        let what = if caps_lock { CAPS_LOCK } else { 0 } | if brightness { BRIGHTNESS } else { 0 };
+        self.post(FOLLOW, what);
     }
 
     /// Replaces the global shortcut. The previous one is kept if this fails.
@@ -357,7 +381,7 @@ fn start(regions: Arc<HitRegions>, handler: Handler) -> windows::core::Result<HW
             Some(instance),
             None,
         )?;
-        listen_to_mouse(window, true)?;
+        listen(window, MOUSE, true)?;
         CONTEXT.with(|context| {
             let _ = context.set(Context {
                 window,
@@ -377,17 +401,25 @@ fn start(regions: Arc<HitRegions>, handler: Handler) -> windows::core::Result<HW
                 sampler: RefCell::default(),
                 location_hook: Cell::default(),
                 followed: Cell::new(0),
+                follows_caps_lock: Cell::new(false),
+                brightness_notice: Cell::default(),
+                brightness: Cell::default(),
             });
         });
         Ok(window)
     }
 }
 
-/// Asks for mouse movement even while another application is active.
-fn listen_to_mouse(window: HWND, listen: bool) -> windows::core::Result<()> {
+/// Among the generic desktop controls of `RAWINPUTDEVICE`.
+const MOUSE: u16 = 2;
+const KEYBOARD: u16 = 6;
+
+/// Asks for its input even while another application is active. Windows sends
+/// a copy; nothing stands between the device and the other application.
+fn listen(window: HWND, device: u16, listen: bool) -> windows::core::Result<()> {
     let device = RAWINPUTDEVICE {
         usUsagePage: 1, // Generic desktop controls
-        usUsage: 2,     // Mouse
+        usUsage: device,
         dwFlags: if listen {
             RIDEV_INPUTSINK
         } else {
@@ -537,10 +569,19 @@ impl Context {
             WM_TIMECHANGE => (self.handler)(ShellEvent::ClockChanged),
             SET_MONITORING => self.set_monitoring(wparam.0 != 0),
             CHECK_FOREGROUND => self.foreground_changed(),
+            FOLLOW => self.follow(wparam.0),
             WM_INPUT => {
+                let input = raw_input(lparam);
+                if let Some(input) = input.filter(|it| it.header.dwType == RIM_TYPEKEYBOARD.0) {
+                    if released_caps_lock(&input) {
+                        let on = unsafe { GetKeyState(VK_CAPITAL.0.into()) } & 1 != 0;
+                        (self.handler)(ShellEvent::News(News::CapsLock { on }));
+                    }
+                    return None;
+                }
                 self.update_pointer();
                 self.settle_pointer();
-                if !self.inside.get() && pressed_button(lparam) {
+                if !self.inside.get() && input.is_some_and(|input| pressed_button(&input)) {
                     (self.handler)(ShellEvent::PressedOutside);
                 }
             }
@@ -580,8 +621,10 @@ impl Context {
             WM_DISPLAYCHANGE | WM_SETTINGCHANGE => self.start_timer(SCREEN_TIMER, SCREEN_DELAY_MS),
             WM_POWERBROADCAST => match wparam.0 as u32 {
                 PBT_POWERSETTINGCHANGE => {
-                    if let Some(battery) = power::battery() {
-                        (self.handler)(ShellEvent::Battery(battery));
+                    // SAFETY: Windows passes this structure along with this event.
+                    let setting = unsafe { (lparam.0 as *const POWERBROADCAST_SETTING).as_ref() };
+                    if let Some(setting) = setting {
+                        self.power_setting(setting);
                     }
                 }
                 PBT_APMRESUMEAUTOMATIC => (self.handler)(ShellEvent::Resumed),
@@ -596,6 +639,53 @@ impl Context {
             _ => {}
         }
         None
+    }
+
+    fn power_setting(&self, setting: &POWERBROADCAST_SETTING) {
+        if power::is_battery(&setting.PowerSetting) {
+            if let Some(battery) = power::battery() {
+                (self.handler)(ShellEvent::Battery(battery));
+            }
+        } else if setting.PowerSetting == GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS
+            && setting.DataLength >= 4
+        {
+            let level = unsafe { setting.Data.as_ptr().cast::<u32>().read_unaligned() };
+            let level = level.min(100) as u8;
+            // The first one tells how things are, which is not news.
+            let before = self.brightness.replace(Some(level));
+            if before.is_some_and(|before| before != level) {
+                (self.handler)(ShellEvent::News(News::Brightness { level }));
+            }
+        }
+    }
+
+    fn follow(&self, what: usize) {
+        let caps_lock = what & CAPS_LOCK != 0;
+        if self.follows_caps_lock.replace(caps_lock) != caps_lock {
+            if let Err(error) = listen(self.window, KEYBOARD, caps_lock) {
+                log::warn!("Could not change whether Caps Lock is followed: {error}");
+            }
+        }
+        let brightness = what & BRIGHTNESS != 0;
+        if let Some(notice) = self.brightness_notice.take() {
+            if brightness {
+                self.brightness_notice.set(Some(notice));
+            } else if let Err(error) = unsafe { UnregisterPowerSettingNotification(notice) } {
+                log::warn!("Could not stop following the brightness: {error}");
+            }
+        } else if brightness {
+            self.brightness.set(None);
+            let notice = unsafe {
+                RegisterPowerSettingNotification(
+                    HANDLE(self.window.0),
+                    &GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS,
+                    DEVICE_NOTIFY_WINDOW_HANDLE,
+                )
+            };
+            let notice =
+                notice.inspect_err(|error| log::warn!("Could not follow the brightness: {error}"));
+            self.brightness_notice.set(notice.ok());
+        }
     }
 
     fn unregister(&self, id: i32) {
@@ -790,9 +880,12 @@ impl Context {
         if self.fullscreen.replace(fullscreen) == fullscreen {
             return;
         }
-        // The dock is about to hide, so leave a game's mouse input alone.
-        if let Err(error) = listen_to_mouse(self.window, !fullscreen) {
+        // The dock is about to hide, so leave a game's input alone.
+        if let Err(error) = listen(self.window, MOUSE, !fullscreen) {
             log::warn!("Could not change mouse listening: {error}");
+        }
+        if fullscreen {
+            self.follow(0);
         }
         (self.handler)(ShellEvent::Fullscreen(fullscreen));
         self.update_pointer();
@@ -809,22 +902,34 @@ impl Context {
     }
 }
 
-fn pressed_button(input: LPARAM) -> bool {
+fn raw_input(input: LPARAM) -> Option<RAWINPUT> {
     let mut raw = RAWINPUT::default();
     let mut size = size_of::<RAWINPUT>() as u32;
-    unsafe {
-        let copied = GetRawInputData(
+    let copied = unsafe {
+        GetRawInputData(
             HRAWINPUT(input.0 as *mut _),
             RID_INPUT,
             Some((&raw mut raw).cast()),
             &mut size,
             size_of::<RAWINPUTHEADER>() as u32,
-        );
-        let pressed =
-            RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_DOWN | RI_MOUSE_MIDDLE_BUTTON_DOWN;
-        copied != u32::MAX
-            && u32::from(raw.data.mouse.Anonymous.Anonymous.usButtonFlags) & pressed != 0
-    }
+        )
+    };
+    (copied != u32::MAX).then_some(raw)
+}
+
+/// Only of a mouse.
+fn pressed_button(input: &RAWINPUT) -> bool {
+    let pressed =
+        RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_DOWN | RI_MOUSE_MIDDLE_BUTTON_DOWN;
+    let flags = unsafe { input.data.mouse.Anonymous.Anonymous.usButtonFlags };
+    u32::from(flags) & pressed != 0
+}
+
+/// Only of a keyboard. Every other key is ignored right here. It switches when
+/// it goes down, which repeats while it is held.
+fn released_caps_lock(input: &RAWINPUT) -> bool {
+    let key = unsafe { input.data.keyboard };
+    key.VKey == VK_CAPITAL.0 && u32::from(key.Flags) & RI_KEY_BREAK != 0
 }
 
 /// A process we may identify but whose token we may not read runs above us.
@@ -848,6 +953,20 @@ fn is_elevated(window: HWND) -> bool {
 #[cfg(test)]
 mod shortcut_tests {
     use super::*;
+
+    #[test]
+    fn only_caps_lock_is_noticed_and_only_when_it_is_let_go() {
+        let key = |key: VIRTUAL_KEY, flags: u32| {
+            let mut input = RAWINPUT::default();
+            input.header.dwType = RIM_TYPEKEYBOARD.0;
+            input.data.keyboard.VKey = key.0;
+            input.data.keyboard.Flags = flags as u16;
+            released_caps_lock(&input)
+        };
+        assert!(key(VK_CAPITAL, RI_KEY_BREAK));
+        assert!(!key(VK_CAPITAL, 0));
+        assert!(!key(VIRTUAL_KEY(65), RI_KEY_BREAK));
+    }
 
     #[test]
     #[ignore = "Windows integration: temporarily reserves Ctrl+Alt+Shift+F23 and F24"]
@@ -874,6 +993,42 @@ mod shortcut_tests {
             UnregisterHotKey(Some(window), 1).unwrap();
             windows::Win32::UI::WindowsAndMessaging::DestroyWindow(window).unwrap();
         }
+    }
+
+    #[test]
+    #[ignore = "Windows integration: listens for Caps Lock and the brightness for a moment"]
+    fn listens_to_the_keyboard_only_while_asked() {
+        use windows::Win32::UI::{
+            Input::GetRegisteredRawInputDevices,
+            WindowsAndMessaging::{DestroyWindow, PeekMessageW, PM_REMOVE},
+        };
+        let listening = || {
+            let mut devices = [RAWINPUTDEVICE::default(); 8];
+            let mut count = devices.len() as u32;
+            let size = size_of::<RAWINPUTDEVICE>() as u32;
+            let found = unsafe {
+                GetRegisteredRawInputDevices(Some(devices.as_mut_ptr()), &mut count, size)
+            };
+            let found = &devices[..found as usize];
+            found.iter().any(|device| device.usUsage == KEYBOARD)
+        };
+        let window = start(Arc::default(), Box::new(|_| {})).unwrap();
+        let follow = |what| unsafe { SendMessageW(window, FOLLOW, Some(WPARAM(what)), None) };
+        assert!(!listening());
+        follow(CAPS_LOCK | BRIGHTNESS);
+        assert!(listening());
+        for _ in 0..50 {
+            thread::sleep(std::time::Duration::from_millis(10));
+            let mut message = MSG::default();
+            while unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
+                unsafe { DispatchMessageW(&message) };
+            }
+        }
+        with_context(|context| println!("brightness: {:?}", context.brightness.get()));
+        follow(0);
+        assert!(!listening());
+        with_context(|context| assert!(context.brightness_notice.take().is_none()));
+        unsafe { DestroyWindow(window) }.unwrap();
     }
 
     #[test]

@@ -198,8 +198,8 @@ pub(super) fn is_running(path: &Path) -> bool {
     })
 }
 
-/// The processes with one of these names.
-fn processes(names: &HashSet<String>) -> Result<Vec<u32>> {
+/// The processes with one of these names, in lower case.
+pub(super) fn processes(names: &HashSet<String>) -> Result<Vec<u32>> {
     let mut found = Vec::new();
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)?;

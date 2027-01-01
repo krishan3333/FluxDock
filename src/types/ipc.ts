@@ -37,6 +37,13 @@ export interface IslandPreferences {
   inUse: boolean;
   /** Reads what other programs tell the user. Off until the user asks for it. */
   notifications: boolean;
+  capsLock: boolean;
+  brightness: boolean;
+  /** A paired device connects. */
+  bluetooth: boolean;
+  bluetoothGone: boolean;
+  /** A network is joined or left. */
+  wifi: boolean;
 }
 
 /** Ranges and defaults live in `src-tauri/src/settings/dock.rs`. */
@@ -456,21 +463,27 @@ export interface SystemState {
 
 export type SystemPage =
   | "about"
+  | "accessibility"
   | "account"
   | "apps"
   | "battery"
   | "bluetooth"
   | "camera"
+  /** The list of screens and speakers Windows can play to. */
+  | "cast"
+  | "colorFilters"
   | "colors"
   | "dateTime"
   | "defaultApps"
   | "display"
+  | "hotspot"
   | "keyboard"
   | "language"
   | "location"
   | "microphone"
   | "mixer"
   | "mouse"
+  | "nearbySharing"
   | "network"
   | "nightLight"
   | "notifications"
@@ -550,3 +563,78 @@ export interface TrayApp {
 }
 
 export type TrayClick = "left" | "double" | "right";
+
+/** Something small that just happened, for the Dynamic Island. */
+export type News =
+  | { kind: "capsLock"; on: boolean }
+  | { kind: "brightness"; level: number }
+  | ({ kind: "bluetooth" } & DeviceNews)
+  | ({ kind: "wifi" } & NetworkNews);
+
+export interface DeviceNews {
+  name: string;
+  connected: boolean;
+  /** Percent, from those that tell. */
+  battery: number | null;
+}
+
+export interface NetworkNews {
+  name: string;
+  connected: boolean;
+}
+
+export type ControlSwitch =
+  | "wifi"
+  | "bluetooth"
+  | "airplane"
+  | "nightLight"
+  | "doNotDisturb"
+  | "darkMode"
+  | "energySaver"
+  | "hotspot"
+  | "nearbySharing";
+
+/** Whether each is on; `null` for what this computer does not have. */
+export type ControlSwitches = Record<ControlSwitch, boolean | null> & {
+  /** Dark mode can also be chosen for one of these alone. */
+  onlyDark: "apps" | "taskbar" | null;
+};
+
+/** A screen whose brightness can be changed. */
+export interface ScreenLevel {
+  /** `built-in` for the one that is part of the computer. */
+  id: string;
+  name: string;
+  level: number;
+}
+
+export interface BluetoothDevice {
+  address: string;
+  name: string;
+  connected: boolean;
+  /** Headphones or a speaker, which can be connected from here. */
+  audio: boolean;
+  /** Percent, from those that tell. */
+  battery: number | null;
+}
+
+export type Aid =
+  | "magnifier"
+  | "narrator"
+  | "liveCaptions"
+  | "voiceAccess"
+  | "colorFilters"
+  | "monoAudio"
+  | "stickyKeys";
+
+/** Whether each is on; `null` for what this version of Windows does not have. */
+export type Aids = Record<Aid, boolean | null>;
+
+/** How several screens are used together. */
+export type Projection = "first" | "duplicate" | "extend" | "second";
+
+export interface Projecting {
+  current: Projection | null;
+  /** How many are connected. */
+  screens: number;
+}

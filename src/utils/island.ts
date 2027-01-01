@@ -1,7 +1,18 @@
 import type { FocusTimer, InUse, IslandPreferences, Media, Notice } from "../types/ipc";
 
 /** Short-lived news, most important first. */
-export const GLANCES = ["volume", "inUse", "microphone", "battery", "notifications"] as const;
+export const GLANCES = [
+  "volume",
+  "brightness",
+  "capsLock",
+  "inUse",
+  "microphone",
+  "battery",
+  "bluetooth",
+  "bluetoothGone",
+  "wifi",
+  "notifications",
+] as const;
 export type Glance = (typeof GLANCES)[number];
 
 export type IslandMode = "expanded" | Glance | "reminder" | "finished" | "media" | "timer" | "idle";
@@ -80,6 +91,11 @@ export const REMINDER_HEIGHT = 48;
 
 const WIDTHS: Record<Exclude<IslandMode, "idle" | "media" | "expanded">, number> = {
   volume: 236,
+  brightness: 236,
+  capsLock: 158,
+  bluetooth: 264,
+  bluetoothGone: 264,
+  wifi: 248,
   inUse: 288,
   microphone: 188,
   battery: 172,

@@ -14,6 +14,7 @@ import type {
   Media,
   Metrics,
   Network,
+  News,
   Notices,
   Place,
   PowerAction,
@@ -73,6 +74,8 @@ export const dock = {
 };
 
 interface DockEvents {
+  /** Caps Lock, brightness, Bluetooth and Wi-Fi, as the preferences ask. */
+  "island:news": News;
   "dock:snapshot": DockSnapshot;
   "dock:preferences": PreferenceSnapshot;
   "dock:backdrop": boolean;

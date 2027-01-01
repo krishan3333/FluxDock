@@ -76,6 +76,17 @@
     "allow-set-output",
     "allow-brightness",
     "allow-set-brightness",
+    "allow-switches",
+    "allow-set-switch",
+    "allow-screens",
+    "allow-set-screen",
+    "allow-leave-wifi",
+    "allow-bluetooth-devices",
+    "allow-connect-bluetooth",
+    "allow-aids",
+    "allow-set-aid",
+    "allow-projecting",
+    "allow-set-projection",
     "allow-restart-app",
     "allow-quit-app"
   ]
