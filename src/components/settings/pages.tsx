@@ -28,6 +28,7 @@ import { DockStyle } from "./DockStyle";
 import { ScreenTimeSettings } from "./ScreenTimeSettings";
 import { CalendarSettings } from "./CalendarSettings";
 import { MusicSettings } from "./MusicSettings";
+import { WallpaperSettings } from "./WallpaperSettings";
 import { WeatherSettings } from "./WeatherSettings";
 
 export function General() {
@@ -511,6 +512,7 @@ export function Widgets() {
       <ScreenTimeSettings />
       <CalendarSettings />
       <MusicSettings />
+      <WallpaperSettings />
       <Card title="Dynamic Island">
         <SwitchRow
           title="Show the Dynamic Island"

@@ -166,7 +166,7 @@ pub fn lyrics(
 ) -> Result<Option<LyricsView>> {
     let wanted = || app.state::<DockState>().preferences().lyrics;
     if !wanted() {
-        return Err(Error::Told("Turn on the lyrics first"));
+        return Err(Error::told("Turn on the lyrics first"));
     }
     let _asking = lyrics.asking.lock().unwrap_or_else(PoisonError::into_inner);
     // Only now, as the song may have changed while another was looked up.

@@ -176,7 +176,7 @@ pub fn restore_backup(app: AppHandle, chosen: State<Chosen>) -> Result<()> {
         chosen.take()
     };
     let Some(backup) = backup else {
-        return Err(Error::Told("Choose a backup first"));
+        return Err(Error::told("Choose a backup first"));
     };
     files::stage(&Folders::of(&app)?, backup)?;
     log::info!("Restarting to restore a backup");

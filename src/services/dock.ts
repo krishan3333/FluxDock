@@ -4,6 +4,7 @@ import type {
   Battery,
   Clip,
   ClockFormat,
+  Converting,
   Display,
   DockPreferences,
   DockSnapshot,
@@ -133,6 +134,9 @@ interface DockEvents {
   /** The clock jumped, or its format may have changed. */
   "system:clock": ClockFormat;
   "weather:view": WeatherView;
+  "tools:converting": Converting;
+  /** Another picture is on the desktop. */
+  "wallpapers:changed": null;
   "island:volume": Volume | null;
   "island:microphone": boolean | null;
   "island:media": Media | null;

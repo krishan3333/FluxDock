@@ -86,7 +86,7 @@ impl Live {
 
     fn write(&mut self, id: u64, text: String, now: u64) -> Result<()> {
         if text.chars().count() > LONGEST {
-            return Err(Error::Told("That note is too long to be saved"));
+            return Err(Error::told("That note is too long to be saved"));
         }
         let mut notes = self.notes.clone();
         // A note with nothing in it is none.
@@ -98,7 +98,7 @@ impl Live {
             }
             (note.text, note.changed_at) = (text, now);
         } else if notes.len() >= MOST {
-            return Err(Error::Told("There are too many notes. Delete one first"));
+            return Err(Error::told("There are too many notes. Delete one first"));
         } else {
             notes.push(Note {
                 id,
@@ -125,7 +125,7 @@ impl Live {
 
     fn restore(&mut self) -> Result<()> {
         let Some(note) = self.removed.clone() else {
-            return Err(Error::Told("There is nothing to bring back"));
+            return Err(Error::told("There is nothing to bring back"));
         };
         let mut notes = self.notes.clone();
         notes.retain(|other| other.id != note.id);

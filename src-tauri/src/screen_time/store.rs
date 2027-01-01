@@ -221,7 +221,7 @@ impl Store {
         match fs::remove_dir_all(&self.folder) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {
                 log::error!("Could not delete the screen time: {error}");
-                Err(Error::Told(
+                Err(Error::told(
                     "Some of it is in use and could not be deleted. Try again in a moment",
                 ))
             }

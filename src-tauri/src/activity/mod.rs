@@ -141,7 +141,7 @@ pub fn end_program(activity: State<Activity>, id: String, force: bool) -> Result
         sampler.as_mut().and_then(|sampler| sampler.may_end(&id))
     };
     let Some(ids) = found else {
-        return Err(Error::Told("Windows does not let FluxDock end this"));
+        return Err(Error::told("Windows does not let FluxDock end this"));
     };
     if !force && processes::ask_to_close(&ids) {
         return Ok(Ending::Asked);

@@ -47,6 +47,7 @@ use crate::{
         address::{address, Place},
         logger, Error, Result,
     },
+    wallpapers,
     weather::{self, Weather, WeatherPlace, WeatherView},
 };
 
@@ -362,6 +363,10 @@ pub fn change_preferences(
     }
     if old.lyrics && !new.lyrics {
         app.state::<Lyrics>().forget();
+    }
+    if (new.online_wallpapers, new.daily_wallpaper) != (old.online_wallpapers, old.daily_wallpaper)
+    {
+        wallpapers::follow(app);
     }
     if new.weather_place != old.weather_place {
         weather::set_place(app, new.weather_place.as_ref());

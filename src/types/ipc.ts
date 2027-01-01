@@ -139,6 +139,13 @@ export interface DockPreferences {
   assistantOrder: AssistantId[];
   hiddenAssistants: AssistantId[];
 
+  /** Asks a few services for pictures. Off until the user turns it on. */
+  onlineWallpapers: boolean;
+  /** The section a new wallpaper comes from every day, while the above is on. */
+  dailyWallpaper: WallpaperSection | null;
+  /** Colours picked from the screen, latest first, written like `#a78bfa`. */
+  recentColors: string[];
+
   launcherButton: boolean;
   /** Applications that are open but not pinned. */
   runningApps: boolean;
@@ -938,3 +945,101 @@ export interface Projecting {
   /** How many are connected. */
   screens: number;
 }
+/** `today` is Bing's picture of the day, `photos` come from Unsplash through Picsum. */
+export type WallpaperSection = "calm" | "nature" | "space" | "city" | "minimal" | "anime" | "today" | "photos";
+
+export interface Wallpaper {
+  id: string;
+  /** `null` for the user's own. */
+  service: "bing" | "wallhaven" | "picsum" | null;
+  title: string;
+  /** What it shows, or where. */
+  about: string;
+  author: string;
+  /** Where the service shows it. */
+  page: string;
+  /** Where it comes from, when the service knows. */
+  original: string;
+  width: number;
+  height: number;
+  /** To show until the picture is there. */
+  color: string | null;
+}
+
+export interface WallpaperDisplay {
+  id: string;
+  number: number;
+  width: number;
+  height: number;
+  /** The id of our picture on it; `null` for the user's own. */
+  picture: string | null;
+}
+
+export interface WallpapersView {
+  displays: WallpaperDisplay[];
+  recent: Wallpaper[];
+  /** There is a wallpaper from before to go back to. */
+  original: boolean;
+  /** Windows changes the wallpaper by itself. */
+  slideshow: boolean;
+}
+
+export type WallpaperSource =
+  | { kind: "picture"; id: string; large: boolean }
+  /** What a display shows now. */
+  | { kind: "desktop"; display: string }
+  /** The user's own, from before. */
+  | { kind: "original" };
+
+export type FileKind = "picture" | "sound" | "video" | "document" | "pdf" | "sheet" | "slides";
+
+export type FileFormat =
+  | "png"
+  | "jpg"
+  | "pdf"
+  | "bmp"
+  | "tiff"
+  | "mp4"
+  /** 720 lines at most. */
+  | "mp4Small"
+  | "mp3"
+  | "m4a"
+  | "wav"
+  | "flac"
+  | "docx"
+  | "rtf"
+  | "txt"
+  | "xlsx"
+  | "csv"
+  | "pptx";
+
+/** What is being converted, or was. */
+export interface Converting {
+  chosen: {
+    kind: FileKind;
+    names: string[];
+    /** Empty when a document needs an office program that is not there. */
+    offers: FileFormat[];
+    /** Others that were chosen with them, and cannot be converted together. */
+    leftOut: number;
+  } | null;
+  /** In percent. */
+  running: { to: FileFormat; progress: number } | null;
+  outcome: {
+    made: string[];
+    /** The folder they are in. */
+    folder: string;
+    failed: string[];
+    why: string | null;
+    stopped: boolean;
+  } | null;
+}
+
+/** A picture in Windows' Screenshots folder. */
+export interface Shot {
+  name: string;
+  /** Milliseconds since 1970. */
+  at: number;
+}
+
+export type ShotAction = "open" | "copy" | "showInFolder" | "putOnShelf";

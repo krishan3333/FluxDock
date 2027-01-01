@@ -458,6 +458,24 @@ unsafe fn message_window(class: PCWSTR) -> windows::core::Result<HWND> {
     )
 }
 
+/// The picture, or the picture file, that lies on the clipboard now. Only for
+/// when the user asks for something to be done with it.
+pub fn picture() -> Result<Option<Content>> {
+    let owner = Owner::new()?;
+    let open = Open::new(owner.0)?;
+    let most = MOST_PIXELS as usize * 4 + 1024;
+    let copied = |kind: u32| has(kind).then(|| open.bytes(kind, most)).flatten();
+    let raw = copied(format(PNG))
+        .map(Raw::Png)
+        .or_else(|| copied(standard(CF_DIB)).map(Raw::Dib));
+    if raw.is_none() && has(standard(CF_HDROP)) {
+        let data = unsafe { GetClipboardData(standard(CF_HDROP)) }?;
+        return Ok(Some(Content::Files(files(HDROP(data.0)))));
+    }
+    drop(open);
+    Ok(raw.and_then(Raw::finish))
+}
+
 pub fn write(content: &Content) -> Result<()> {
     // Prepared first, so that other programs do not have to wait.
     let mut data: Vec<(u32, Vec<u8>)> = match content {

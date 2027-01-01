@@ -29,8 +29,10 @@ mod shortcuts;
 mod system;
 mod taskbar;
 mod todos;
+mod tools;
 mod tray;
 mod utils;
+mod wallpapers;
 mod weather;
 
 use std::{sync::atomic::Ordering, thread, time::Duration};
@@ -167,6 +169,24 @@ pub fn run() {
             controls::set_aid,
             controls::projecting,
             controls::set_projection,
+            wallpapers::wallpapers,
+            wallpapers::wallpaper_section,
+            wallpapers::wallpaper_picture,
+            wallpapers::choose_wallpaper,
+            wallpapers::set_wallpaper,
+            wallpapers::restore_wallpaper,
+            tools::converting,
+            tools::choose_files,
+            tools::convert_files,
+            tools::stop_converting,
+            tools::clear_converting,
+            tools::show_converted,
+            tools::screenshots,
+            tools::screenshot_picture,
+            tools::use_screenshot,
+            tools::capture_screen,
+            tools::pick_color,
+            tools::read_text,
             commands::restart_app,
             commands::quit_app,
             screen_time::screen_time,
@@ -205,6 +225,7 @@ pub fn run() {
             platform::notify_area::set_active(false);
             taskbar::set_active(false);
             window::destroy();
+            tools::end(app);
             log::info!("Stopped");
         }
     });
@@ -233,6 +254,8 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     island::start(app)?;
     weather::start(app); // Before the network, which reports to it.
     app.manage(news::Follower::default()); // As above.
+    app.manage(wallpapers::Wallpapers::default()); // As above.
+    wallpapers::follow(app);
     system::start(app);
     app.manage(notifications::Notifications::default());
     app.manage(files::Files::default());
@@ -242,6 +265,7 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     app.manage(recycle_bin::RecycleBin::default());
     shelf::start(app)?;
     drag_out::start(app);
+    app.manage(tools::Tools::default());
     clipboard::start(app, app.state::<DockState>().preferences().clipboard)?;
     todos::start(app)?;
     app.manage(activity::Activity::default());
@@ -339,12 +363,14 @@ fn on_shell_event(app: &AppHandle, event: ShellEvent) {
             island::with(app, |island| island.timer.recheck());
             todos::recheck(app);
             calendar::recheck(app);
+            wallpapers::follow(app);
             events::clock(app);
             refresh_surroundings(app); // A slideshow may have moved on.
         }
         ShellEvent::ClockChanged => {
             todos::recheck(app);
             calendar::recheck(app);
+            wallpapers::follow(app);
             events::clock(app);
         }
         ShellEvent::News(news) => events::news(app, &news),

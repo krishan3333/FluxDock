@@ -27,9 +27,9 @@ const BEFORE: &str = "before-restore";
 /// Whoever picks the wrong file first still has their own.
 const KEPT: usize = 5;
 
-pub const UNKNOWN: Error = Error::Told("This is not a FluxDock backup, or it is damaged");
+pub const UNKNOWN: Error = Error::told("This is not a FluxDock backup, or it is damaged");
 const NEWER: Error =
-    Error::Told("A newer version of FluxDock made this backup. Update FluxDock first");
+    Error::told("A newer version of FluxDock made this backup. Update FluxDock first");
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Backup {

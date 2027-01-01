@@ -16,6 +16,7 @@ use crate::{
     shelf::ItemView,
     system::{Metrics, Network},
     todos::TodosView,
+    tools::ConvertView,
     weather::WeatherView,
 };
 
@@ -209,6 +210,15 @@ pub fn clock(app: &AppHandle) {
 
 pub fn preferences(app: &AppHandle, preferences: &PreferenceSnapshot) {
     emit(app, "dock:preferences", preferences);
+}
+
+pub fn converting(app: &AppHandle, view: &ConvertView) {
+    emit(app, "tools:converting", view);
+}
+
+/// Another picture is on the desktop.
+pub fn wallpapers(app: &AppHandle) {
+    emit(app, "wallpapers:changed", ());
 }
 
 pub fn surroundings(app: &AppHandle, surroundings: Surroundings) {

@@ -51,8 +51,8 @@ const LONGEST_NAME: usize = 40;
 const LONGEST_FILE: usize = 10 * 1024 * 1024;
 
 const NOT_A_LINK: Error =
-    Error::Told("That is not a calendar link. It begins with https:// or webcal://");
-const NOT_A_CALENDAR: Error = Error::Told(
+    Error::told("That is not a calendar link. It begins with https:// or webcal://");
+const NOT_A_CALENDAR: Error = Error::told(
     "There is no calendar behind that link. Copy the secret address in iCal format instead",
 );
 
@@ -247,10 +247,10 @@ impl Live {
 
     fn room_for(&self, link: &str) -> Result<()> {
         if self.calendars.iter().any(|known| known.link == link) {
-            return Err(Error::Told("You follow that calendar already"));
+            return Err(Error::told("You follow that calendar already"));
         }
         if self.calendars.len() >= MOST_CALENDARS {
-            return Err(Error::Told(
+            return Err(Error::told(
                 "There are too many calendars. Remove one first",
             ));
         }

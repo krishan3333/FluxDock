@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use serde::{Serialize, Serializer};
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -64,9 +66,16 @@ pub enum Error {
     WeatherOff,
     #[error("Type between 2 and 80 letters")]
     PlaceName,
-    /// In words for the user already.
+    /// Anything else worth telling the user, in words for them.
     #[error("{0}")]
-    Told(&'static str),
+    Told(Cow<'static, str>),
+}
+
+impl Error {
+    /// For words that are always the same.
+    pub const fn told(text: &'static str) -> Self {
+        Self::Told(Cow::Borrowed(text))
+    }
 }
 
 /// Commands report errors to the UI as plain text.

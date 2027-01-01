@@ -28,6 +28,8 @@ const USER_AGENT: PCWSTR = w!("desktop-app/1.0");
 const STEP_MS: i32 = 10_000;
 /// For the answer as a whole, however slowly it trickles in.
 const PATIENCE: Duration = Duration::from_secs(20);
+/// The same for pictures, which can have many megabytes.
+const LONG_PATIENCE: Duration = Duration::from_secs(120);
 const OK: u32 = 200;
 /// How often a server may say that something is elsewhere.
 const MOST_MOVES: usize = 3;
@@ -60,7 +62,7 @@ impl Drop for Handle {
 /// Returns the body of `https://{host}{path}`, or an error if it is longer than
 /// `limit` bytes. Follows no redirects and keeps no cookies. Blocks.
 pub fn get(host: &str, path: &str, limit: usize) -> Result<Vec<u8>> {
-    match ask(host, INTERNET_DEFAULT_HTTPS_PORT, path, limit)? {
+    match ask(host, INTERNET_DEFAULT_HTTPS_PORT, path, limit, PATIENCE)? {
         Answer::Body(body) => Ok(body),
         Answer::Elsewhere(_) => {
             log::warn!("{host} answered with a redirect");
@@ -74,7 +76,7 @@ pub fn get(host: &str, path: &str, limit: usize) -> Result<Vec<u8>> {
 pub fn get_address(address: &str, limit: usize) -> Result<Vec<u8>> {
     let mut at = Address::read(address).ok_or(Error::Address)?;
     for _ in 0..=MOST_MOVES {
-        match ask(&at.host, at.port, &at.path, limit)? {
+        match ask(&at.host, at.port, &at.path, limit, PATIENCE)? {
             Answer::Body(body) => return Ok(body),
             Answer::Elsewhere(next) => at = at.follow(&next).ok_or(Error::BadAnswer)?,
         }
@@ -144,7 +146,46 @@ enum Answer {
     Elsewhere(String),
 }
 
-fn ask(host: &str, port: u16, path: &str, limit: usize) -> Result<Answer> {
+/// Like `get`, for something larger that may have moved: to another address on
+/// one of these hosts, never anywhere else and never without encryption.
+pub fn download(address: &str, hosts: &[&str], limit: usize) -> Result<Vec<u8>> {
+    let mut address = address.to_owned();
+    for _ in 0..=MOST_MOVES {
+        let Some((host, path)) = on_host(&address, hosts) else {
+            log::warn!("Refused to ask a server that is not on the list");
+            return Err(Error::BadAnswer);
+        };
+        address = match ask(
+            host,
+            INTERNET_DEFAULT_HTTPS_PORT,
+            path,
+            limit,
+            LONG_PATIENCE,
+        )? {
+            Answer::Body(body) => return Ok(body),
+            Answer::Elsewhere(to) if to.starts_with('/') && !to.starts_with("//") => {
+                format!("https://{host}{to}")
+            }
+            Answer::Elsewhere(to) => to,
+        };
+    }
+    log::warn!("Was sent from server to server too often");
+    Err(Error::BadAnswer)
+}
+
+/// The host, as written in the list, and the rest of an `https` address.
+fn on_host<'a>(address: &'a str, hosts: &[&'a str]) -> Option<(&'a str, &'a str)> {
+    let rest = address.strip_prefix("https://")?;
+    let (host, path) = rest.split_at(rest.find('/')?);
+    let host = hosts
+        .iter()
+        .find(|known| known.eq_ignore_ascii_case(host))?;
+    path.bytes()
+        .all(|byte| byte.is_ascii_graphic())
+        .then_some((host, path))
+}
+
+fn ask(host: &str, port: u16, path: &str, limit: usize, patience: Duration) -> Result<Answer> {
     let unreachable = |error: NativeError| {
         // The address is left out, because it says where the user is.
         log::warn!("No answer from {host}: {error}");
@@ -214,7 +255,7 @@ fn ask(host: &str, port: u16, path: &str, limit: usize) -> Result<Answer> {
                 log::warn!("The answer from {host} is too long");
                 return Err(Error::BadAnswer);
             }
-            if started.elapsed() > PATIENCE {
+            if started.elapsed() > patience {
                 log::warn!("The answer from {host} takes too long");
                 return Err(Error::Unreachable);
             }
@@ -301,6 +342,27 @@ mod tests {
         assert_eq!(here.follow("https://b.org/c"), address("b.org", 443, "/c"));
         assert_eq!(here.follow("http://b.org/c"), None);
         assert_eq!(here.follow("c.ics"), None);
+    }
+
+    #[test]
+    fn only_the_listed_hosts_are_asked_and_only_encrypted() {
+        let hosts = ["a.example", "b.example"];
+        let found = |address| on_host(address, &hosts);
+        assert_eq!(
+            found("https://B.example/x?y=1"),
+            Some(("b.example", "/x?y=1"))
+        );
+        for wrong in [
+            "http://a.example/x",
+            "https://a.example.evil.example/x",
+            "https://a.example@evil.example/x",
+            "https://a.example:444/x",
+            "https://a.example",
+            "https://a.example/x\r\ny",
+            "file:///c:/x",
+        ] {
+            assert_eq!(found(wrong), None, "{wrong}");
+        }
     }
 
     const HOST: &str = "api.open-meteo.com";
