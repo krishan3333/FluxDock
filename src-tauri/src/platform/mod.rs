@@ -25,7 +25,7 @@ pub mod drop_target;
 pub mod energy;
 mod enumerate;
 pub mod file_dialog;
-mod fullscreen;
+pub mod fullscreen;
 pub mod hit_test;
 pub mod http;
 pub mod icon_worker;

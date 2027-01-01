@@ -267,7 +267,9 @@ pub fn set_preferences(
     change: Map<String, Value>,
     revision: u64,
 ) -> Result<PreferenceSnapshot> {
-    change_preferences(&app, ChangeSource::Window(revision), |preferences| {
+    // Setting the same keys again is another try to get them.
+    let again = app.state::<DockState>().to_try_again(&change);
+    change_preferences(&app, ChangeSource::Window(revision, again), |preferences| {
         Ok(preferences.with(change)?)
     })
 }
@@ -285,7 +287,8 @@ pub fn reset_preferences(app: AppHandle) -> Result<PreferenceSnapshot> {
 }
 
 pub enum ChangeSource {
-    Window(u64),
+    /// With the revision it knows, and the shortcuts to try again.
+    Window(u64, Vec<Hotkey>),
     Tray,
     Reset,
 }
@@ -301,17 +304,21 @@ pub fn change_preferences(
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
     let old = state.preferences();
-    if matches!(source, ChangeSource::Window(revision) if !version.accepts(revision)) {
+    if matches!(source, ChangeSource::Window(revision, _) if !version.accepts(revision)) {
         return Ok(version.snapshot(old));
     }
     let reset = matches!(source, ChangeSource::Reset);
+    let again = match source {
+        ChangeSource::Window(_, again) => again,
+        ChangeSource::Tray | ChangeSource::Reset => Vec::new(),
+    };
     let mut new = edit(&old)?;
     let save = |preferences: &DockPreferences| {
-        shortcuts::save_with(app, &old, preferences, &|| {
-            save_with_clipboard_shortcut(app, &state, &old, preferences)
+        shortcuts::save_with(app, &old, preferences, &again, &|| {
+            save_with_clipboard_shortcut(app, &state, &old, preferences, &again)
         })
     };
-    if new.launcher_shortcut != old.launcher_shortcut {
+    if new.launcher_shortcut != old.launcher_shortcut || again.contains(&Hotkey::Launcher) {
         let shortcut = new.launcher_shortcut.parse()?;
         match app
             .state::<Watcher>()
@@ -399,6 +406,7 @@ fn save_with_clipboard_shortcut(
     state: &DockState,
     old: &DockPreferences,
     new: &DockPreferences,
+    again: &[Hotkey],
 ) -> Result<()> {
     let save = || state.set_preferences(app, new.clone());
     let watcher = app.state::<Watcher>();
@@ -408,7 +416,7 @@ fn save_with_clipboard_shortcut(
     }
     let before = old.active_clipboard_shortcut();
     match new.active_clipboard_shortcut() {
-        now if now == before => save(),
+        now if now == before && !again.contains(&Hotkey::Clipboard) => save(),
         None => {
             save()?;
             watcher.release_shortcut(Hotkey::Clipboard);
@@ -498,6 +506,9 @@ pub struct LauncherView {
     /// False while another program holds the global shortcut.
     shortcut_ready: bool,
     clipboard_shortcut_ready: bool,
+    hub_shortcut_ready: bool,
+    switcher_shortcut_ready: bool,
+    preview_shortcut_ready: bool,
 }
 
 /// Answers from memory when it can. A newer list follows as an event.
@@ -514,12 +525,16 @@ pub fn launcher_state(app: AppHandle, state: State<DockState>) -> Result<Launche
             }
         });
     }
+    let ready = |hotkey| state.is_ready(hotkey).load(Ordering::Relaxed);
     Ok(LauncherView {
         apps,
         recent,
         user_name: user::display_name(),
-        shortcut_ready: state.shortcut_ready.load(Ordering::Relaxed),
-        clipboard_shortcut_ready: state.clipboard_shortcut_ready.load(Ordering::Relaxed),
+        shortcut_ready: ready(Hotkey::Launcher),
+        clipboard_shortcut_ready: ready(Hotkey::Clipboard),
+        hub_shortcut_ready: ready(Hotkey::Hub),
+        switcher_shortcut_ready: ready(Hotkey::Switcher),
+        preview_shortcut_ready: ready(Hotkey::Preview),
     })
 }
 
@@ -723,11 +738,12 @@ pub fn use_clip(
     paste: bool,
 ) -> Result<bool> {
     let target = state.return_to.load(Ordering::Relaxed);
+    let may_be_in_a_game = state.may_be_in_a_game(); // While the target is known.
     let copied = clipboard.copy(&app, id);
     window::release_focus(&app, true);
     copied?;
     // Games may take made-up key presses for cheating.
-    if !paste || target == 0 || state.is_fullscreen() {
+    if !paste || target == 0 || may_be_in_a_game {
         return Ok(false);
     }
     let pasted = actions::paste_into(target);

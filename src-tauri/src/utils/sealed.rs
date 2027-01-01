@@ -2,17 +2,14 @@
 //! that a crash cannot leave half a file, and never lost when they cannot be
 //! read.
 
-use std::{
-    fs,
-    io::{self, Write},
-    path::{Path, PathBuf},
-    thread,
-    time::Duration,
-};
+use std::{fs, io, path::PathBuf};
 
 use serde::{de::DeserializeOwned, Serialize};
 
-use super::{Error, Result};
+use super::{
+    files::{self, read_patiently, set_aside},
+    Error, Result,
+};
 use crate::platform::secret;
 
 pub struct Sealed {
@@ -30,6 +27,16 @@ pub enum Opened<T> {
 }
 
 impl Sealed {
+    /// For when what is on disk is not wanted, and goes.
+    pub fn forget(path: PathBuf) -> (Self, Result<()>) {
+        let mut sealed = Self {
+            path,
+            in_the_way: false,
+        };
+        let gone = sealed.save::<()>(None);
+        (sealed, gone)
+    }
+
     /// `what` is for the log, such as `to-do list`.
     pub fn open<T: DeserializeOwned>(path: PathBuf, what: &'static str) -> (Self, Opened<T>) {
         let mut sealed = Self {
@@ -71,42 +78,7 @@ impl Sealed {
                 _ => Ok(()),
             };
         };
-        if let Some(directory) = self.path.parent() {
-            fs::create_dir_all(directory)?;
-        }
-        let temporary = self.path.with_extension("tmp");
-        let mut file = fs::File::create(&temporary)?;
-        file.write_all(&secret::protect(&serde_json::to_vec(content)?)?)?;
-        // Otherwise a power cut could leave the new name with nothing in it.
-        file.sync_all()?;
-        drop(file);
-        Ok(fs::rename(&temporary, &self.path)?)
+        let data = secret::protect(&serde_json::to_vec(content)?)?;
+        Ok(files::replace(&self.path, &data)?)
     }
-}
-
-/// Keeps a file that cannot be read, next to any that were kept before.
-fn set_aside(path: &Path) -> io::Result<()> {
-    let free = (1..)
-        .map(|number| match number {
-            1 => path.with_extension("damaged.bin"),
-            _ => path.with_extension(format!("damaged-{number}.bin")),
-        })
-        .find(|name| !name.exists());
-    match fs::rename(path, free.unwrap_or_default()) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
-}
-
-/// Virus scanners and backups may hold a file for a moment.
-fn read_patiently(path: &Path) -> io::Result<Vec<u8>> {
-    for _ in 0..5 {
-        match fs::read(path) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                thread::sleep(Duration::from_millis(50));
-            }
-            result => return result,
-        }
-    }
-    fs::read(path)
 }

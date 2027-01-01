@@ -25,7 +25,7 @@ use crate::{
     },
     settings::Preferences,
     todos,
-    utils::{Error, Result},
+    utils::{files::replace, Error, Result},
 };
 use files::Backup;
 
@@ -145,7 +145,7 @@ pub fn export_backup(app: AppHandle, window: WebviewWindow) -> Result<Option<Str
         return Ok(None);
     };
     let backup = Backup::collect(&Folders::of(&app)?)?;
-    files::write(&path, &backup.to_bytes()?)?;
+    replace(&path, &backup.to_bytes()?)?;
     Ok(Some(name_of(&path)))
 }
 

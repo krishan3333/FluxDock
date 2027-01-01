@@ -1,12 +1,7 @@
 //! Adapted from PixelPerch (https://github.com/Rover1218/PixelPerch), MIT, Copyright (c) 2026 Rover1218.
 //! Reading, checking and writing backups.
 
-use std::{
-    collections::BTreeMap,
-    fs,
-    io::{self, Write},
-    path::Path,
-};
+use std::{collections::BTreeMap, fs, io, path::Path};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -15,13 +10,18 @@ use super::{Folders, Part, PARTS};
 use crate::{
     platform::secret,
     settings::Preferences,
-    utils::{Error, Result},
+    utils::{
+        files::{patiently, read_patiently, replace},
+        Error, Result,
+    },
 };
 
 const FORMAT: u32 = 1;
 const ABOUT: &str = "A FluxDock backup. It is not encrypted: anyone who has this file can read it.";
 /// The backup that waits for the next start.
 const WAITING: &str = "restore.bin";
+/// The same while it is put in place.
+const TAKEN: &str = "restoring.bin";
 /// What was there before each of the last restores, a folder for each.
 const BEFORE: &str = "before-restore";
 /// Whoever picks the wrong file first still has their own.
@@ -135,6 +135,19 @@ fn keep_screen_time(folders: &Folders, parts: &mut BTreeMap<String, Value>) {
 
 /// Copies what is there now and leaves the backup for the next start.
 pub fn stage(folders: &Folders, mut backup: Backup) -> Result<()> {
+    let before = keep_before(folders)?;
+    keep_screen_time(folders, &mut backup.parts);
+    let waiting = Waiting {
+        before,
+        parts: backup.parts,
+    };
+    let data = secret::protect(&serde_json::to_vec(&waiting)?)?;
+    replace(&folders.data.join(WAITING), &data)?;
+    Ok(())
+}
+
+/// Copies what is there now, and returns the name of the folder it is in.
+fn keep_before(folders: &Folders) -> Result<String> {
     let all = folders.data.join(BEFORE);
     fs::create_dir_all(&all)?;
     let mut numbers = numbered(&all);
@@ -144,20 +157,28 @@ pub fn stage(folders: &Folders, mut backup: Backup) -> Result<()> {
     for part in PARTS {
         copy_or_remove(&folders.path(part), &folder.join(part.file))?;
     }
-    keep_screen_time(folders, &mut backup.parts);
-    let waiting = Waiting {
-        before: number.to_string(),
-        parts: backup.parts,
-    };
-    let data = secret::protect(&serde_json::to_vec(&waiting)?)?;
-    write(&folders.data.join(WAITING), &data)?;
     numbers.push(number);
     for old in &numbers[..numbers.len().saturating_sub(KEPT)] {
         if let Err(error) = fs::remove_dir_all(all.join(old.to_string())) {
             log::warn!("Could not delete what was there before an old restore: {error}");
         }
     }
-    Ok(())
+    Ok(number.to_string())
+}
+
+/// Whether nothing changed since that copy was made.
+fn is_as_before(folders: &Folders, before: &str) -> Result<bool> {
+    let before = folders.data.join(BEFORE).join(before);
+    let read = |path: &Path| match read_patiently(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        data => data.map(Some),
+    };
+    for part in PARTS {
+        if read(&folders.path(part))? != read(&before.join(part.file))? {
+            return Ok(false);
+        }
+    }
+    Ok(before.is_dir())
 }
 
 /// The folders that were made here, oldest first.
@@ -184,30 +205,47 @@ fn copy_or_remove(from: &Path, to: &Path) -> io::Result<()> {
 /// Returns whether a backup was waiting. If it cannot be put in place as a
 /// whole, everything is as it was before.
 pub fn finish(folders: &Folders) -> Result<bool> {
-    let file = folders.data.join(WAITING);
-    let data = match fs::read(&file) {
+    let taken = folders.data.join(TAKEN);
+    // One that could not be deleted after an earlier start has had its turn.
+    remove(&taken);
+    // Under another name first: whatever happens from here on, it is never used
+    // at a later start as well, over newer changes.
+    match patiently(|| fs::rename(folders.data.join(WAITING), &taken)) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        data => data?,
-    };
-    let result = secret::unprotect(&data)
-        .and_then(|data| Ok(serde_json::from_slice::<Waiting>(&data)?))
-        .and_then(|waiting| {
-            put(folders, &waiting.parts).inspect_err(|_| {
-                let before = folders.data.join(BEFORE).join(&waiting.before);
-                if !before.is_dir() {
-                    return;
-                }
-                for part in PARTS {
-                    let old = before.join(part.file);
-                    if let Err(error) = copy_or_remove(&old, &folders.path(part)) {
-                        log::error!("Could not put {} back: {error}", part.file);
-                    }
-                }
-            })
-        });
-    // Otherwise it would be tried at every start, over newer changes.
-    fs::remove_file(&file)?;
+        renamed => renamed?,
+    }
+    let result = read_patiently(&taken)
+        .map_err(Error::from)
+        .and_then(|data| restore(folders, &data));
+    remove(&taken);
     result.map(|()| true)
+}
+
+fn remove(taken: &Path) {
+    match fs::remove_file(taken) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            log::warn!("A backup that was used already cannot be deleted: {error}");
+        }
+        _ => {}
+    }
+}
+
+fn restore(folders: &Folders, data: &[u8]) -> Result<()> {
+    let waiting: Waiting = serde_json::from_slice(&secret::unprotect(data)?)?;
+    // It may have waited for longer than until the very next start.
+    let before = if is_as_before(folders, &waiting.before)? {
+        waiting.before
+    } else {
+        keep_before(folders)?
+    };
+    put(folders, &waiting.parts).inspect_err(|_| {
+        for part in PARTS {
+            let old = folders.data.join(BEFORE).join(&before).join(part.file);
+            if let Err(error) = copy_or_remove(&old, &folders.path(part)) {
+                log::error!("Could not put {} back: {error}", part.file);
+            }
+        }
+    })
 }
 
 fn put(folders: &Folders, parts: &BTreeMap<String, Value>) -> Result<()> {
@@ -218,26 +256,15 @@ fn put(folders: &Folders, parts: &BTreeMap<String, Value>) -> Result<()> {
         } else {
             serde_json::to_vec_pretty(value)?
         };
-        write(&folders.path(part), &data)?;
+        replace(&folders.path(part), &data)?;
     }
     Ok(())
 }
 
-/// Writes to a temporary file first so a crash cannot truncate the original.
-pub fn write(path: &Path, data: &[u8]) -> Result<()> {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let temporary = path.with_extension("tmp");
-    let mut file = fs::File::create(&temporary)?;
-    file.write_all(data)?;
-    file.sync_all()?;
-    drop(file);
-    Ok(fs::rename(&temporary, path)?)
-}
-
 #[cfg(test)]
 mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
     use serde_json::json;
 
     use super::*;
@@ -257,6 +284,13 @@ mod tests {
 
     fn clean(folders: Folders) {
         fs::remove_dir_all(folders.data.parent().unwrap()).unwrap();
+    }
+
+    const FILE_SHARE_READ: u32 = 1;
+
+    fn hold(path: &Path, others: u32) -> fs::File {
+        let mut how = fs::OpenOptions::new();
+        how.read(true).share_mode(others).open(path).unwrap()
     }
 
     fn todo(text: &str) -> Value {
@@ -332,11 +366,49 @@ mod tests {
             json!({ "dock": { "theme": "light" } }),
         );
         stage(&folders, backup).unwrap();
-        // The second part cannot be written.
-        fs::create_dir(folders.data.join("todos.tmp")).unwrap();
+        // The second part can be read, but not replaced.
+        let held = hold(&folders.data.join("todos.bin"), FILE_SHARE_READ);
         assert!(finish(&folders).is_err());
+        drop(held);
         assert_eq!(theme(&folders), "dark");
         assert!(!finish(&folders).unwrap());
+        clean(folders);
+    }
+
+    #[test]
+    fn one_that_had_to_wait_longer_costs_nothing_newer() {
+        let folders = folders("waited");
+        fill(&folders, "dark", "old");
+        let backup = Backup::collect(&folders).unwrap();
+        stage(&folders, backup).unwrap();
+        // Another program has it, so this start goes on without it.
+        let held = hold(&folders.data.join(WAITING), FILE_SHARE_READ);
+        assert!(finish(&folders).is_err());
+        assert_eq!(theme(&folders), "dark");
+        fill(&folders, "light", "newer");
+        drop(held);
+        assert!(finish(&folders).unwrap());
+        assert_eq!(theme(&folders), "dark");
+        let before = folders.data.join(BEFORE);
+        assert_eq!(numbered(&before), [1, 2]);
+        let kept = fs::read(before.join("2/todos.bin")).unwrap();
+        let kept: Value = serde_json::from_slice(&secret::unprotect(&kept).unwrap()).unwrap();
+        assert_eq!(kept, todo("newer"));
+        clean(folders);
+    }
+
+    #[test]
+    fn none_is_used_twice() {
+        let folders = folders("twice");
+        fill(&folders, "dark", "old");
+        let backup = Backup::collect(&folders).unwrap();
+        stage(&folders, backup).unwrap();
+        // As if it could not be deleted after it was used.
+        fs::rename(folders.data.join(WAITING), folders.data.join(TAKEN)).unwrap();
+        fill(&folders, "light", "newer");
+        assert!(!finish(&folders).unwrap());
+        assert_eq!(theme(&folders), "light");
+        assert!(!folders.data.join(TAKEN).exists());
         clean(folders);
     }
 

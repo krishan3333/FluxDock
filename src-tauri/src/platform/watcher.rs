@@ -226,6 +226,24 @@ pub enum ShellEvent {
 
 type Handler = Box<dyn Fn(ShellEvent)>;
 
+/// Raw input is the only way to be told of Caps Lock, and it tells of every key.
+/// So it is never on while a game may be running, on whichever monitor.
+#[derive(Clone, Copy, Debug, Default)]
+struct Keyboard {
+    wanted: bool,
+    /// The active window is known, and did not change a moment ago.
+    settled: bool,
+    /// Whether the active window fills its monitor, or the last one that was not
+    /// the dock's. `None` before the first look, and while nothing is active.
+    game: Option<bool>,
+}
+
+impl Keyboard {
+    fn may_be_heard(self) -> bool {
+        self.wanted && self.settled && self.game == Some(false)
+    }
+}
+
 struct Context {
     window: HWND,
     taskbar_created: u32,
@@ -249,7 +267,9 @@ struct Context {
     location_hook: Cell<HWINEVENTHOOK>,
     /// The process that hook belongs to.
     followed: Cell<u32>,
-    follows_caps_lock: Cell<bool>,
+    keyboard: Cell<Keyboard>,
+    /// The keyboard is listened to now.
+    hears_keyboard: Cell<bool>,
     /// Present while changes of the brightness are wanted.
     brightness_notice: Cell<Option<HPOWERNOTIFY>>,
     brightness: Cell<Option<u8>>,
@@ -422,7 +442,8 @@ fn start(regions: Arc<HitRegions>, handler: Handler) -> windows::core::Result<HW
                 sampler: RefCell::default(),
                 location_hook: Cell::default(),
                 followed: Cell::new(0),
-                follows_caps_lock: Cell::new(false),
+                keyboard: Cell::default(),
+                hears_keyboard: Cell::new(false),
                 brightness_notice: Cell::default(),
                 brightness: Cell::default(),
             });
@@ -521,7 +542,7 @@ unsafe extern "system" fn on_event(
     with_context(|context| {
         match event {
             // Not worth a scan: the list does not show positions.
-            EVENT_OBJECT_LOCATIONCHANGE => return context.schedule_fullscreen_check(),
+            EVENT_OBJECT_LOCATIONCHANGE => return context.window_moved(window),
             // The launcher takes the keyboard; that is not another application.
             EVENT_SYSTEM_FOREGROUND if is_ours(window) => return,
             EVENT_SYSTEM_FOREGROUND => {
@@ -637,6 +658,7 @@ impl Context {
                 FULLSCREEN_TIMER => {
                     self.stop_timer(FULLSCREEN_TIMER);
                     self.fullscreen_pending.set(false);
+                    self.look_for_a_game();
                     self.watch_elevated_foreground();
                     self.follow_foreground();
                     self.check_fullscreen();
@@ -707,12 +729,7 @@ impl Context {
     }
 
     fn follow(&self, what: usize) {
-        let caps_lock = what & CAPS_LOCK != 0;
-        if self.follows_caps_lock.replace(caps_lock) != caps_lock {
-            if let Err(error) = listen(self.window, KEYBOARD, caps_lock) {
-                log::warn!("Could not change whether Caps Lock is followed: {error}");
-            }
-        }
+        self.change_keyboard(|keyboard| keyboard.wanted = what & CAPS_LOCK != 0);
         let brightness = what & BRIGHTNESS != 0;
         if let Some(notice) = self.brightness_notice.take() {
             if brightness {
@@ -733,6 +750,48 @@ impl Context {
                 notice.inspect_err(|error| log::warn!("Could not follow the brightness: {error}"));
             self.brightness_notice.set(notice.ok());
         }
+    }
+
+    fn change_keyboard(&self, edit: impl FnOnce(&mut Keyboard)) {
+        let mut keyboard = self.keyboard.get();
+        edit(&mut keyboard);
+        self.keyboard.set(keyboard);
+        let on = keyboard.may_be_heard();
+        if self.hears_keyboard.get() == on {
+            return;
+        }
+        match listen(self.window, KEYBOARD, on) {
+            Ok(()) => self.hears_keyboard.set(on),
+            Err(error) => log::warn!("Could not change whether Caps Lock is followed: {error}"),
+        }
+    }
+
+    /// Whether the active window may be a game, now that it is settled which one
+    /// that is.
+    fn look_for_a_game(&self) {
+        let active = unsafe { GetForegroundWindow() };
+        self.change_keyboard(|keyboard| {
+            keyboard.settled = true;
+            if active.is_invalid() {
+                keyboard.game = None;
+            } else if !is_ours(active) {
+                // One with more rights does not say when it grows, and its keys
+                // are kept from us anyway.
+                let game = fullscreen::fills_its_monitor(active) || is_elevated(active);
+                keyboard.game = Some(game);
+            }
+        });
+    }
+
+    /// The active window moved or grew. The keyboard is let go of at once.
+    fn window_moved(&self, window: HWND) {
+        if self.hears_keyboard.get()
+            && window == unsafe { GetForegroundWindow() }
+            && fullscreen::fills_its_monitor(window)
+        {
+            self.change_keyboard(|keyboard| keyboard.game = Some(true));
+        }
+        self.schedule_fullscreen_check();
     }
 
     fn unregister(&self, id: i32) {
@@ -875,6 +934,8 @@ impl Context {
     /// Windows announces a new active window before it answers with it, so the
     /// timer starts again and everything is looked up once that has settled.
     fn foreground_changed(&self) {
+        // It may be a game, so the keyboard is left alone until that is known.
+        self.change_keyboard(|keyboard| keyboard.settled = false);
         self.fullscreen_pending.set(true);
         self.start_timer(FULLSCREEN_TIMER, FULLSCREEN_DELAY_MS);
     }
@@ -1013,6 +1074,24 @@ mod shortcut_tests {
         assert!(key(VK_CAPITAL, RI_KEY_BREAK));
         assert!(!key(VK_CAPITAL, 0));
         assert!(!key(VIRTUAL_KEY(65), RI_KEY_BREAK));
+    }
+
+    #[test]
+    fn the_keyboard_is_only_heard_once_it_is_known_that_no_game_runs() {
+        let heard = |wanted, settled, game| {
+            let keyboard = Keyboard {
+                wanted,
+                settled,
+                game,
+            };
+            keyboard.may_be_heard()
+        };
+        assert!(heard(true, true, Some(false)));
+        assert!(!heard(true, true, Some(true)));
+        assert!(!heard(true, true, None));
+        assert!(!heard(true, false, Some(false)));
+        assert!(!heard(false, true, Some(false)));
+        assert!(!Keyboard::default().may_be_heard());
     }
 
     #[test]

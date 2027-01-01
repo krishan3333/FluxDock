@@ -340,9 +340,14 @@ impl<'a> Office<'a> {
         let application = Object(application, control);
         let process = started_for_us(program.file(), &before, &processes()).unwrap_or(0);
         control.process.store(process, Ordering::Relaxed);
-        let files = application.object(program.files(), &[])?.number("Count")?;
-        // PowerPoint says -1 for yes and the others true, which is the same.
-        let seen = application.number("Visible")? != 0;
+        let look = || {
+            let files = application.object(program.files(), &[])?.number("Count")?;
+            // PowerPoint says -1 for yes and the others true, which is the same.
+            Ok((files, application.number("Visible")? != 0))
+        };
+        // One that answers nothing, such as without a licence, would stay unseen
+        // for good.
+        let (files, seen) = look().inspect_err(|_: &NativeError| control.stop())?;
         let office = Self {
             program,
             application,

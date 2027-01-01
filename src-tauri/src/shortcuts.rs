@@ -1,8 +1,11 @@
 //! Global shortcuts the user may set, and that take no keys until then.
 
+use std::sync::atomic::Ordering;
+
 use tauri::{AppHandle, Manager};
 
 use crate::{
+    dock::DockState,
     platform::watcher::{Hotkey, Watcher},
     settings::DockPreferences,
     utils::Result,
@@ -16,14 +19,20 @@ pub fn optional(preferences: &DockPreferences) -> [(Hotkey, &str); 3] {
     ]
 }
 
-/// The ones that are different now.
+/// The ones that are different now, and those that were set again because they
+/// could not be had before.
 fn changed<'a>(
     old: &DockPreferences,
     new: &'a DockPreferences,
-) -> impl Iterator<Item = (Hotkey, &'a str)> {
-    let before = optional(old).map(|(_, text)| text.to_owned());
-    let after = optional(new).into_iter().zip(before);
-    after.filter_map(|((hotkey, text), before)| (text != before).then_some((hotkey, text)))
+    again: &[Hotkey],
+) -> Vec<(Hotkey, &'a str)> {
+    let after = optional(new).into_iter().zip(optional(old));
+    after
+        .filter(|((hotkey, text), (_, before))| {
+            text != before || (!text.is_empty() && again.contains(hotkey))
+        })
+        .map(|(now, _)| now)
+        .collect()
 }
 
 /// Saves while holding the new keys, so that a taken one changes nothing.
@@ -31,13 +40,19 @@ pub fn save_with(
     app: &AppHandle,
     old: &DockPreferences,
     new: &DockPreferences,
+    again: &[Hotkey],
     save: &dyn Fn() -> Result<()>,
 ) -> Result<()> {
     let watcher = *app.state::<Watcher>();
-    let (gone, wanted): (Vec<_>, Vec<_>) = changed(old, new).partition(|(_, text)| text.is_empty());
+    let changed = changed(old, new, again);
+    let (gone, wanted): (Vec<_>, Vec<_>) = changed.iter().partition(|(_, text)| text.is_empty());
     hold(watcher, &wanted, save)?;
     for (hotkey, _) in gone {
         watcher.release_shortcut(hotkey);
+    }
+    let state = app.state::<DockState>();
+    for (hotkey, _) in changed {
+        state.is_ready(hotkey).store(true, Ordering::Relaxed);
     }
     Ok(())
 }
@@ -63,11 +78,12 @@ mod tests {
             switcher_shortcut: "Alt+Q".into(),
             ..Default::default()
         };
-        let found: Vec<_> = changed(&fresh, &set).collect();
-        assert_eq!(found, [(Hotkey::Switcher, "Alt+Q")]);
-        assert_eq!(
-            changed(&set, &fresh).collect::<Vec<_>>(),
-            [(Hotkey::Switcher, "")]
-        );
+        let wanted = [(Hotkey::Switcher, "Alt+Q")];
+        assert_eq!(changed(&fresh, &set, &[]), wanted);
+        assert_eq!(changed(&set, &fresh, &[]), [(Hotkey::Switcher, "")]);
+        // The same keys again, which another program had at the start.
+        assert_eq!(changed(&set, &set, &[]), []);
+        assert_eq!(changed(&set, &set, &[Hotkey::Switcher]), wanted);
+        assert_eq!(changed(&fresh, &fresh, &[Hotkey::Switcher]), []);
     }
 }

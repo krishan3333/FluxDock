@@ -2,6 +2,7 @@ pub mod address;
 mod blocking;
 pub mod color;
 mod error;
+pub mod files;
 pub mod logger;
 pub mod sealed;
 

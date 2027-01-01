@@ -301,15 +301,12 @@ fn register_shortcuts(app: &AppHandle) {
         if let Err(error) = &registered {
             log::warn!("The shortcut {text} is not available: {error}");
         }
-        registered.is_ok()
+        let ready = registered.is_ok();
+        state.is_ready(hotkey).store(ready, Ordering::Relaxed);
     };
-    let ready = register(Hotkey::Launcher, &preferences.launcher_shortcut);
-    state.shortcut_ready.store(ready, Ordering::Relaxed);
+    register(Hotkey::Launcher, &preferences.launcher_shortcut);
     if let Some(text) = preferences.active_clipboard_shortcut() {
-        let ready = register(Hotkey::Clipboard, text);
-        state
-            .clipboard_shortcut_ready
-            .store(ready, Ordering::Relaxed);
+        register(Hotkey::Clipboard, text);
     }
     for (hotkey, text) in shortcuts::optional(&preferences) {
         if !text.is_empty() {

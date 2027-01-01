@@ -2,7 +2,8 @@
 //!
 //! Small things worth a glance in the Dynamic Island: Caps Lock, brightness,
 //! Bluetooth devices and Wi-Fi networks. Each is followed only while its switch
-//! is on and the dock can be seen, so nothing here runs during a game.
+//! is on and the dock can be seen, so nothing here runs while a game hides it. The
+//! watcher leaves the keyboard alone during a game on any other display as well.
 
 use std::{
     collections::HashMap,
@@ -242,6 +243,7 @@ mod tests {
     #[test]
     fn nothing_is_followed_while_the_dock_cannot_be_seen() {
         let island = IslandPreferences {
+            caps_lock: true,
             wifi: true,
             ..Default::default()
         };

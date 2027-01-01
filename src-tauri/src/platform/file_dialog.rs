@@ -62,7 +62,7 @@ fn ask(owner: i64, kind: FileKind, suggestion: Option<String>) -> Result<Option<
             None => &FileOpenDialog,
         };
         let dialog: IFileDialog = CoCreateInstance(class, None, CLSCTX_INPROC_SERVER)?;
-        dialog.SetOptions(dialog.GetOptions()? | FOS_FORCEFILESYSTEM)?;
+        dialog.SetOptions(dialog.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR)?;
         dialog.SetFileTypes(&filters)?;
         dialog.SetDefaultExtension(&HSTRING::from(kind.extension))?;
         dialog.SetTitle(w!("FluxDock"))?;

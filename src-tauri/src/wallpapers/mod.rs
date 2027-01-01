@@ -427,7 +427,7 @@ fn keep_changing(app: &AppHandle) {
 
 /// Puts up today's picture, once. Returns when to look again.
 fn change_for_today(app: &AppHandle, section: Section) -> Result<Duration> {
-    if app.state::<DockState>().is_fullscreen() {
+    if app.state::<DockState>().may_be_in_a_game() {
         return Ok(RETRY);
     }
     let (day, left) = today();

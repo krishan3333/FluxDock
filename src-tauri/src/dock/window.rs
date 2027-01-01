@@ -12,10 +12,11 @@ use tauri::{
 
 use super::{DockState, Visibility};
 use crate::{
-    events, notifications,
+    calendar, events, notifications,
     platform::{
         actions,
         backdrop::Backdrop,
+        drag_source,
         hit_test::Region,
         notice, screen, theme,
         thumbnails::{Preview, Previews},
@@ -261,10 +262,23 @@ pub fn change_visibility(app: &AppHandle, edit: impl FnOnce(&mut Visibility) + S
             Err(error) => log::error!("Could not show or hide the dock: {error}"),
         }
         events::visibility(app, visible);
+        if visible {
+            calendar::recheck(app); // What had to wait can be told now.
+        }
     });
 }
 
 pub fn set_click_through(app: &AppHandle, click_through: bool) {
+    // While files are dragged out of the dock, the window library puts off what
+    // follows here until they are dropped, and by then they have to have reached
+    // whatever is behind. It is still told, so that it knows how things are.
+    // No test can drag, so try this by hand after a change: from the shelf to a
+    // window behind an empty part of the dock, and back onto the dock.
+    if drag_source::current().is_some() {
+        if let Some(window) = app.state::<DockState>().regions.window() {
+            drag_source::let_through(window, click_through);
+        }
+    }
     if let Some(window) = dock_window(app) {
         if let Err(error) = window.set_ignore_cursor_events(click_through) {
             log::warn!("Could not change mouse handling: {error}");

@@ -40,6 +40,8 @@ const INTERVAL: u64 = 30 * MINUTE;
 const RETRY: u64 = MINUTE;
 /// How long before an event the island tells of it, in seconds.
 const NOTICE: i64 = 10 * 60;
+/// And how long after it began, when nobody could see the island before.
+const LATE: i64 = 5 * 60;
 /// Days around today whose events are kept.
 const DAYS_BACK: i64 = 62;
 const DAYS_AHEAD: i64 = 400;
@@ -70,6 +72,11 @@ struct Calendar {
     updated_at: u64,
     #[serde(skip)]
     problem: Option<String>,
+    /// When to ask again, in milliseconds since 1970.
+    #[serde(skip)]
+    due: u64,
+    #[serde(skip)]
+    failures: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -126,6 +133,28 @@ impl Calendar {
             updated_at: self.updated_at,
             problem: self.problem.clone(),
         }
+    }
+
+    fn is_due(&self, now: u64) -> bool {
+        // Further away than it can be means that the clock was put back.
+        now >= self.due || self.due - now > INTERVAL
+    }
+
+    /// One that could not be read keeps the events it had.
+    fn take_in(&mut self, answer: Result<Vec<Event>>, now: u64) {
+        match answer {
+            Ok(events) => {
+                self.events = events;
+                self.updated_at = now;
+                self.problem = None;
+                self.failures = 0;
+            }
+            Err(error) => {
+                self.problem = Some(error.to_string());
+                self.failures = self.failures.saturating_add(1);
+            }
+        }
+        self.due = now + wait_after(self.failures);
     }
 }
 
@@ -209,9 +238,8 @@ struct Live {
     calendars: Vec<Calendar>,
     problem: Option<&'static str>,
     file: Sealed,
-    /// When to ask again, in milliseconds since 1970.
-    due: u64,
-    failures: u32,
+    /// The user looked at the events a moment ago.
+    looked_at: bool,
     offset: i64,
     /// Events the user was told of, by their start and title.
     told: HashSet<(i64, String)>,
@@ -229,9 +257,8 @@ impl Live {
             },
             problem,
             file,
-            due: 0,
-            failures: 0,
-            offset: 0,
+            looked_at: false,
+            offset: offset(clock::now()),
             told: HashSet::new(),
         }
     }
@@ -264,41 +291,35 @@ impl Live {
             .unwrap_or(self.calendars.len() as u8 % COLOURS)
     }
 
-    fn is_due(&self, now: u64) -> bool {
-        // Further away than it can be means that the clock was put back.
-        now >= self.due || self.due - now > INTERVAL
+    /// The links to ask now, each on its own schedule. Without reminders, that is
+    /// only worth it for someone who looks.
+    fn take_due(&mut self, reminds: bool, now: u64) -> Vec<(u64, String)> {
+        let looked_at = std::mem::take(&mut self.looked_at);
+        self.calendars
+            .iter()
+            .filter(|calendar| (reminds || looked_at) && calendar.is_due(now))
+            .map(|calendar| (calendar.id, calendar.link.clone()))
+            .collect()
     }
 
-    /// Takes in what was fetched. A calendar may have been removed meanwhile,
-    /// and one that could not be read keeps the events it had.
+    /// Takes in what was fetched. A calendar may have been removed meanwhile.
     fn take_in(&mut self, fetched: Vec<(u64, Result<Vec<Event>>)>, now: u64) {
-        let failed = fetched.iter().any(|(_, answer)| answer.is_err());
         for (id, answer) in fetched {
-            let Some(calendar) = self.calendars.iter_mut().find(|known| known.id == id) else {
-                continue;
-            };
-            match answer {
-                Ok(events) => {
-                    calendar.events = events;
-                    calendar.updated_at = now;
-                    calendar.problem = None;
-                }
-                Err(error) => calendar.problem = Some(error.to_string()),
+            if let Some(calendar) = self.calendars.iter_mut().find(|known| known.id == id) {
+                calendar.take_in(answer, now);
             }
         }
-        self.failures = if failed { self.failures + 1 } else { 0 };
-        self.due = now + wait_after(self.failures);
-        self.offset = offset(now);
     }
 
-    /// Events that begin soon and were not told of yet, by the user's clock.
+    /// Events that begin soon, or just did, and were not told of yet, by the
+    /// user's clock.
     fn take_soon(&mut self, clock: i64) -> Option<SoonView> {
-        self.told.retain(|(start, _)| start * 60 > clock);
+        self.told.retain(|(start, _)| start * 60 > clock - LATE);
         let mut soon: Vec<(&Event, u8)> = Vec::new();
         for calendar in &self.calendars {
             for event in &calendar.events {
                 let left = event.start * 60 - clock;
-                let near = !event.all_day && left > 0 && left <= NOTICE;
+                let near = !event.all_day && left > -LATE && left <= NOTICE;
                 // The same meeting may be in two calendars.
                 if near && self.told.insert((event.start, event.title.clone())) {
                     soon.push((event, calendar.colour));
@@ -336,13 +357,15 @@ struct Shared {
     tell: Box<dyn Fn(News) + Send + Sync>,
     /// Whether the user wants to be told before events.
     reminds: Box<dyn Fn() -> bool + Send + Sync>,
+    /// Whether the island can be seen. Until then, events wait.
+    is_seen: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
 pub struct Calendars(Arc<Shared>);
 
 pub fn start(app: &AppHandle) -> Result<()> {
     let path = app.path().app_local_data_dir()?.join("calendars.bin");
-    let (teller, asker) = (app.clone(), app.clone());
+    let (teller, asker, looker) = (app.clone(), app.clone(), app.clone());
     let shared = Arc::new(Shared {
         live: Mutex::new(Live::open(path)),
         changed: Condvar::new(),
@@ -357,6 +380,7 @@ pub fn start(app: &AppHandle) -> Result<()> {
             let preferences = asker.state::<DockState>().preferences();
             preferences.calendar_reminders
         }),
+        is_seen: Box::new(move || looker.state::<DockState>().is_visible()),
     });
     let worker = shared.clone();
     thread::Builder::new()
@@ -366,13 +390,17 @@ pub fn start(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
-/// The computer woke up, its clock was changed, or the user wants to be told
-/// before events from now on.
+/// The computer woke up, its clock was changed, the dock can be seen again, or
+/// the user wants to be told before events from now on.
 pub fn recheck(app: &AppHandle) {
     if let Some(calendars) = app.try_state::<Calendars>() {
         let mut live = calendars.0.live();
-        if live.offset != offset(clock::now()) {
-            live.due = 0;
+        let offset = offset(clock::now());
+        if live.offset != offset {
+            live.offset = offset;
+            live.calendars
+                .iter_mut()
+                .for_each(|calendar| calendar.due = 0);
         }
         calendars.0.changed.notify_one();
     }
@@ -382,10 +410,12 @@ pub fn recheck(app: &AppHandle) {
 pub fn reconnected(app: &AppHandle) {
     if let Some(calendars) = app.try_state::<Calendars>() {
         let mut live = calendars.0.live();
-        if live.failures > 0 {
-            (live.failures, live.due) = (0, 0);
-            calendars.0.changed.notify_one();
+        for calendar in &mut live.calendars {
+            if calendar.failures > 0 {
+                (calendar.failures, calendar.due) = (0, 0);
+            }
         }
+        calendars.0.changed.notify_one();
     }
 }
 
@@ -403,12 +433,9 @@ impl Shared {
                 continue;
             }
             let now = clock::now();
-            if live.is_due(now) {
-                let links: Vec<(u64, String)> = live
-                    .calendars
-                    .iter()
-                    .map(|calendar| (calendar.id, calendar.link.clone()))
-                    .collect();
+            let reminds = (self.reminds)();
+            let links = live.take_due(reminds, now);
+            if !links.is_empty() {
                 drop(live); // The user must not wait for the internet.
                 let fetched = links
                     .into_iter()
@@ -419,15 +446,23 @@ impl Shared {
                 (self.tell)(News::Changed);
                 continue;
             }
+            if !reminds {
+                // Until somebody looks, or wants to be reminded.
+                let woken = self.changed.wait(live);
+                live = woken.unwrap_or_else(PoisonError::into_inner);
+                continue;
+            }
             let clock = local_seconds(now);
-            let mut wait = live.due - now;
-            if (self.reminds)() {
+            let due = live.calendars.iter().map(|calendar| calendar.due).min();
+            let mut wait = due.unwrap_or(now).saturating_sub(now);
+            // Whoever brings the dock back says so, and it is told then.
+            if (self.is_seen)() {
                 if let Some(event) = live.take_soon(clock) {
                     (self.tell)(News::Soon(event));
                 }
-                if let Some(left) = live.next_notice(clock) {
-                    wait = wait.min(left as u64 * 1000);
-                }
+            }
+            if let Some(left) = live.next_notice(clock) {
+                wait = wait.min(left as u64 * 1000);
             }
             let wait = Duration::from_millis(wait.max(500));
             let woken = self.changed.wait_timeout(live, wait);
@@ -435,8 +470,16 @@ impl Shared {
         }
     }
 
+    /// Somebody looks at the events, which should not be older than usual.
+    fn look(&self) -> MutexGuard<'_, Live> {
+        let mut live = self.live();
+        live.looked_at = true;
+        self.changed.notify_one();
+        live
+    }
+
     fn view(&self) -> CalendarsView {
-        let live = self.live();
+        let live = self.look();
         CalendarsView {
             calendars: live.calendars.iter().map(Calendar::view).collect(),
             problem: live.problem,
@@ -467,10 +510,9 @@ impl Shared {
             events,
             updated_at: now,
             problem: None,
+            due: now + INTERVAL,
+            failures: 0,
         });
-        if live.calendars.is_empty() {
-            (live.due, live.offset) = (now + INTERVAL, offset(now));
-        }
         live.replace(calendars)?;
         self.news(live)
     }
@@ -512,7 +554,7 @@ pub fn calendars(calendars: State<Calendars>) -> CalendarsView {
 /// The events of all of them, two months back and a year ahead.
 #[tauri::command(async)]
 pub fn calendar_events(calendars: State<Calendars>) -> Vec<EventView> {
-    let live = calendars.0.live();
+    let live = calendars.0.look();
     let events = live.calendars.iter().flat_map(|calendar| {
         calendar.events.iter().map(|event| EventView {
             title: event.title.clone(),
@@ -581,6 +623,8 @@ mod tests {
             events: Vec::new(),
             updated_at: 0,
             problem: None,
+            due: 0,
+            failures: 0,
         }
     }
 
@@ -660,7 +704,7 @@ mod tests {
             vec![(1, Ok(vec![event(10, false)])), (2, Ok(Vec::new()))],
             now,
         );
-        assert_eq!((live.failures, live.due), (0, now + INTERVAL));
+        assert_eq!(live.calendars[0].due, now + INTERVAL);
         // The second was removed meanwhile, and the first cannot be read now.
         live.calendars.remove(1);
         let fetched = vec![
@@ -673,8 +717,32 @@ mod tests {
         let starts: Vec<Vec<i64>> = live.calendars.iter().map(starts).collect();
         assert_eq!(starts, [[10], [30]]);
         assert!(live.calendars[0].problem.is_some());
-        assert_eq!(live.due, now + 1 + RETRY);
-        assert!(live.is_due(live.due) && !live.is_due(now + 2) && live.is_due(5));
+        // Only the one that failed is asked again soon.
+        let due = |live: &Live| live.calendars.iter().map(|c| c.due).collect::<Vec<_>>();
+        assert_eq!(due(&live), [now + 1 + RETRY, now + 1 + INTERVAL]);
+        let first = &live.calendars[0];
+        assert!(first.is_due(first.due) && !first.is_due(now + 2) && first.is_due(5));
+        let ids = |links: Vec<(u64, String)>| links.iter().map(|(id, _)| *id).collect::<Vec<_>>();
+        assert_eq!(ids(live.take_due(true, now + 1 + RETRY)), [1]);
+        assert_eq!(ids(live.take_due(true, now + 1 + INTERVAL)), [1, 3]);
+    }
+
+    #[test]
+    fn without_reminders_only_who_looks_is_worth_asking_for() {
+        let mut live = three("looked-at");
+        assert!(live.take_due(false, 1000).is_empty());
+        live.looked_at = true;
+        assert_eq!(live.take_due(false, 1000).len(), 3);
+        assert!(live.take_due(false, 1000).is_empty());
+    }
+
+    #[test]
+    fn what_began_unseen_is_told_of_for_a_few_minutes() {
+        let mut live = three("late");
+        live.calendars[0].events = vec![event(990, false), event(997, false), event(1005, false)];
+        let soon = live.take_soon(1000 * 60).unwrap();
+        assert_eq!((soon.start, soon.more), (997, 1));
+        assert_eq!(live.take_soon(1001 * 60), None);
     }
 
     #[test]
@@ -685,7 +753,8 @@ mod tests {
         live.calendars[2].events = vec![event(1005, false), event(1008, false)];
         let clock = 1000 * 60;
         let soon = live.take_soon(clock).unwrap();
-        assert_eq!((soon.start, soon.colour, soon.more), (1005, 2, 1));
+        // The one that begins right now as well.
+        assert_eq!((soon.start, soon.colour, soon.more), (1000, 1, 2));
         assert_eq!(live.take_soon(clock), None);
         assert_eq!(live.next_notice(clock), Some(60));
         let soon = live.take_soon(clock + 60).unwrap();

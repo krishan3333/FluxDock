@@ -8,9 +8,10 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, State};
 
 use crate::{
+    dock::DockState,
     platform::{
         accessibility, airplane, bluetooth, brightness, dark_mode, ddc, energy, night_light,
         projecting, quiet, sharing, wifi,
@@ -302,8 +303,8 @@ pub fn aids() -> Aids {
 }
 
 #[tauri::command(async)]
-pub fn set_aid(name: Aid, on: bool) -> Result<()> {
-    accessibility::set(name, on)?;
+pub fn set_aid(state: State<DockState>, name: Aid, on: bool) -> Result<()> {
+    accessibility::set(name, on, !state.may_be_in_a_game())?;
     until(PATIENCE, || accessibility::current().get(name) == Some(on))
         .then_some(())
         .ok_or(Error::Refused)

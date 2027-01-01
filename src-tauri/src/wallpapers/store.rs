@@ -19,7 +19,7 @@ use crate::{
         picture::{self, Format, Source},
         wallpaper::{self, Shown},
     },
-    utils::{Error, Result},
+    utils::{files::replace, Error, Result},
 };
 
 const MOST_RECENT: usize = 12;
@@ -182,7 +182,8 @@ impl Store {
 
     pub fn keep(&self, kept: &Kept) -> Result<()> {
         let json = serde_json::to_vec(kept)?;
-        Ok(write_whole(&self.0.join("kept.json"), &json)?)
+        // A power cut must not cost the way back to the user's own wallpaper.
+        Ok(replace(&self.0.join("kept.json"), &json)?)
     }
 
     pub fn listed(&self, section: Section) -> Listed {

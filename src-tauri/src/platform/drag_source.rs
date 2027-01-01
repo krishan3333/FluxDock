@@ -7,7 +7,7 @@
 use std::{
     mem::ManuallyDrop,
     path::PathBuf,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
 use windows::{
@@ -28,7 +28,10 @@ use windows::{
                 BHID_DataObject, Common::ITEMIDLIST, ILFree, SHCreateShellItemArrayFromIDLists,
                 SHDoDragDrop, SHParseDisplayName, CFSTR_PREFERREDDROPEFFECT,
             },
-            WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON},
+            WindowsAndMessaging::{
+                GetSystemMetrics, GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, SM_SWAPBUTTON,
+                WS_EX_LAYERED, WS_EX_TRANSPARENT,
+            },
         },
     },
 };
@@ -36,11 +39,67 @@ use windows::{
 use super::{com::ComGuard, hwnd};
 use crate::{settings::DragOut, utils::Result};
 
-static DRAGGING: AtomicBool = AtomicBool::new(false);
+/// Where in the dock the files come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    Shelf,
+    /// From the clipboard history.
+    CopiedFiles,
+    /// The same, as a file of our own that goes again soon.
+    CopiedPicture,
+}
 
-/// The files that are being dragged now come from the dock itself.
-pub fn is_dragging() -> bool {
-    DRAGGING.load(Ordering::Relaxed)
+impl Origin {
+    const ALL: [Self; 3] = [Self::Shelf, Self::CopiedFiles, Self::CopiedPicture];
+}
+
+/// Zero, or the place in `Origin::ALL` of the current drag and one.
+static CURRENT: AtomicUsize = AtomicUsize::new(0);
+
+/// Where the files that are being dragged now come from, if that is the dock.
+pub fn current() -> Option<Origin> {
+    let place = CURRENT.load(Ordering::Relaxed).checked_sub(1)?;
+    Origin::ALL.get(place).copied()
+}
+
+/// Lets the mouse through this window to whatever is behind, or not. A window
+/// needs both styles for that.
+pub fn let_through(window: i64, on: bool) {
+    let wanted = if on { THROUGH } else { 0 };
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd(window), GWL_EXSTYLE);
+        SetWindowLongPtrW(hwnd(window), GWL_EXSTYLE, style & !THROUGH | wanted);
+    }
+}
+
+const THROUGH: isize = (WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0) as isize;
+
+/// A drag from this window. However it ends, the window lets as much through
+/// afterwards as it did before: that is how the window library still knows it.
+struct Dragging {
+    window: i64,
+    before: isize,
+}
+
+impl Dragging {
+    fn begin(window: i64, origin: Origin) -> Self {
+        CURRENT.store(origin as usize + 1, Ordering::Relaxed);
+        Self {
+            window,
+            before: unsafe { GetWindowLongPtrW(hwnd(window), GWL_EXSTYLE) } & THROUGH,
+        }
+    }
+}
+
+impl Drop for Dragging {
+    fn drop(&mut self) {
+        CURRENT.store(0, Ordering::Relaxed);
+        unsafe {
+            let style = GetWindowLongPtrW(hwnd(self.window), GWL_EXSTYLE);
+            let style = style & !THROUGH | self.before;
+            SetWindowLongPtrW(hwnd(self.window), GWL_EXSTYLE, style);
+        }
+    }
 }
 
 /// Where the shell keeps a file, given back at the end.
@@ -125,21 +184,20 @@ fn is_held() -> bool {
 /// Goes on until the user lets go or presses Esc, and returns whether anything
 /// took the files. Only for the thread of the window the drag began in, which
 /// keeps handling messages meanwhile.
-pub fn drag(window: i64, files: &[PathBuf], way: DragOut) -> Result<bool> {
+pub fn drag(window: i64, files: &[PathBuf], way: DragOut, origin: Origin) -> Result<bool> {
     let _com = ComGuard::new();
     let data = data(files, way)?;
     // Let go before it began. Windows would drop them wherever the pointer is.
     if !is_held() {
         return Ok(false);
     }
-    DRAGGING.store(true, Ordering::Relaxed);
+    let _dragging = Dragging::begin(window, origin);
     let effect = unsafe {
         // The web page took hold of the mouse when it was pressed.
         let _ = ReleaseCapture();
         // Without a source of its own, the shell's is used, and its picture.
         SHDoDragDrop(Some(hwnd(window)), &data, None, allowed(way))
     };
-    DRAGGING.store(false, Ordering::Relaxed);
     Ok(effect? != DROPEFFECT_NONE)
 }
 
@@ -153,7 +211,12 @@ mod tests {
             Ole::{IDropTarget, ReleaseStgMedium, CF_HDROP},
             SystemServices::MK_LBUTTON,
         },
-        UI::Shell::{BHID_SFUIObject, IShellItem, SHCreateItemFromParsingName, HDROP},
+        UI::{
+            Shell::{BHID_SFUIObject, IShellItem, SHCreateItemFromParsingName, HDROP},
+            WindowsAndMessaging::{
+                CreateWindowExW, DestroyWindow, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_POPUP,
+            },
+        },
     };
 
     use super::*;
@@ -214,6 +277,40 @@ mod tests {
         assert!(data(&[one.join("not there")], DragOut::Copy).is_err());
         fs::remove_dir_all(one).unwrap();
         fs::remove_dir_all(two).unwrap();
+    }
+
+    #[test]
+    fn a_drag_leaves_the_window_as_it_was() {
+        unsafe {
+            // Never shown.
+            let style = WS_EX_TOPMOST | WS_EX_NOACTIVATE;
+            let (class, name) = (windows::core::w!("STATIC"), windows::core::w!("test"));
+            let own = CreateWindowExW(
+                style, class, name, WS_POPUP, 0, 0, 9, 9, None, None, None, None,
+            )
+            .unwrap();
+            let window = crate::platform::handle(own);
+            let now = || GetWindowLongPtrW(own, GWL_EXSTYLE);
+            let before = now();
+            assert_eq!((before & THROUGH, current()), (0, None));
+            for origin in Origin::ALL {
+                let dragging = Dragging::begin(window, origin);
+                assert_eq!(current(), Some(origin));
+                let_through(window, true);
+                assert_eq!(now(), before | THROUGH);
+                let_through(window, false);
+                assert_eq!(now(), before);
+                let_through(window, true);
+                drop(dragging);
+                assert_eq!((now(), current()), (before, None));
+            }
+            let_through(window, true);
+            let dragging = Dragging::begin(window, Origin::Shelf);
+            let_through(window, false);
+            drop(dragging);
+            assert_eq!(now(), before | THROUGH);
+            DestroyWindow(own).unwrap();
+        }
     }
 
     /// Drops onto a folder the way File Explorer is told to, without a mouse.

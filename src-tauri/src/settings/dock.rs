@@ -120,6 +120,8 @@ pub struct IslandPreferences {
     pub in_use: bool,
     /// Reads what other programs tell the user. Off until the user asks for it.
     pub notifications: bool,
+    /// Windows tells of it only to who listens to the keyboard. Off until the user
+    /// asks for it, and never during a game.
     pub caps_lock: bool,
     pub brightness: bool,
     /// A paired device connects.
@@ -139,7 +141,7 @@ impl Default for IslandPreferences {
             battery: true,
             in_use: true,
             notifications: false,
-            caps_lock: true,
+            caps_lock: false,
             brightness: true,
             bluetooth: true,
             bluetooth_gone: false,
@@ -494,8 +496,8 @@ mod tests {
         assert!(!read.island.media && read.island.volume);
         assert!(!read.island.notifications);
         // A file from before these existed.
-        assert!(read.island.caps_lock && read.island.brightness && read.island.bluetooth);
-        assert!(!read.island.bluetooth_gone && !read.island.wifi);
+        assert!(read.island.brightness && read.island.bluetooth);
+        assert!(!read.island.caps_lock && !read.island.bluetooth_gone && !read.island.wifi);
     }
 
     #[test]

@@ -336,10 +336,11 @@ mod tests {
     #[test]
     fn a_change_that_cannot_be_saved_is_not_made() {
         let folder = folder("unsaved");
-        fs::create_dir_all(folder.join("todos.tmp")).unwrap();
+        // There can be no folder where a file is.
+        fs::write(&folder, "in the way").unwrap();
         let (todos, _rings) = open(&folder);
         assert!(todos.apply(add("a", 60)).is_err());
         assert!(todos.view().items.is_empty());
-        fs::remove_dir_all(folder).unwrap();
+        fs::remove_file(folder).unwrap();
     }
 }

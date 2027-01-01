@@ -21,7 +21,8 @@ use crate::{
     dock::DockState,
     drops, events,
     platform::{
-        clipboard, drag_source,
+        clipboard,
+        drag_source::{self, Origin},
         drop_target::{self, Dragged},
         watcher::Watcher,
     },
@@ -29,24 +30,25 @@ use crate::{
 };
 use drives::Drives;
 use items::{Items, Kind};
+use memory::Memory;
 
 pub struct Shelf {
     items: Mutex<Items>,
-    /// Where the list is kept, if it is.
-    file: PathBuf,
+    /// Where the list is kept, if it is. Locked after the items.
+    memory: Mutex<Memory>,
     drives: Arc<Drives>,
 }
 
 /// Puts back what was there before, if the user wanted it kept.
 pub fn start(app: &AppHandle) -> Result<()> {
     let file = app.path().app_local_data_dir()?.join("shelf.bin");
+    let wanted = app.state::<DockState>().preferences().remember_shelf;
+    let (memory, paths) = Memory::open(file, wanted);
     let mut items = Items::default();
-    if app.state::<DockState>().preferences().remember_shelf {
-        items.add(memory::load(&file));
-    }
+    items.add(paths);
     app.manage(Shelf {
         items: Mutex::new(items),
-        file,
+        memory: Mutex::new(memory),
         drives: Arc::default(),
     });
     Ok(())
@@ -61,18 +63,22 @@ pub fn accept_files(app: &AppHandle, window: i64) -> Result<()> {
 fn on_dragged(app: &AppHandle, dragged: Dragged) -> bool {
     let regions = &app.state::<DockState>().regions;
     regions.set_receiving(matches!(dragged, Dragged::Over { .. }));
+    let origin = drag_source::current();
+    // It is a file of our own that is soon gone, so the dock has no use for it.
+    let useless = origin == Some(Origin::CopiedPicture);
     match dragged {
         Dragged::Over { x, y, files } => {
             let inside = regions.contains(x, y);
             if !inside {
                 // Makes way for whatever is behind the transparent part.
                 app.state::<Watcher>().check_pointer();
-            } else if files {
+            } else if files && !useless {
                 events::files_over(app, x, y);
             }
-            return inside && files;
+            return inside && files && !useless;
         }
         Dragged::Left => {}
+        Dragged::Dropped { .. } if useless => {}
         Dragged::Dropped { files, .. } if files.is_empty() => events::shelf_unread(app),
         Dragged::Dropped {
             files,
@@ -80,17 +86,31 @@ fn on_dragged(app: &AppHandle, dragged: Dragged) -> bool {
             y,
             movable,
         } => {
-            // What lies on the shelf is the user's own to throw away.
-            drops::landed(app, files, movable || drag_source::is_dragging(), x, y);
+            drops::landed(app, files, may_part_with(origin, movable), x, y);
         }
     }
     events::files_left(app);
     false
 }
 
+/// Whether the files may be thrown away where they land.
+fn may_part_with(origin: Option<Origin>, movable: bool) -> bool {
+    match origin {
+        // What lies on the shelf is the user's own to throw away.
+        Some(Origin::Shelf) => true,
+        // Nobody expects that of a history.
+        Some(Origin::CopiedFiles | Origin::CopiedPicture) => false,
+        None => movable,
+    }
+}
+
 impl Shelf {
     fn items(&self) -> MutexGuard<'_, Items> {
         self.items.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn memory(&self) -> MutexGuard<'_, Memory> {
+        self.memory.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn add(&self, app: &AppHandle, paths: Vec<PathBuf>) {
@@ -118,7 +138,7 @@ impl Shelf {
             return;
         }
         let paths: Vec<_> = items.paths().into_iter().map(|(_, path)| path).collect();
-        if let Err(error) = memory::save(&self.file, &paths) {
+        if let Err(error) = self.memory().save(&paths) {
             log::error!("Could not remember the shelf: {error}");
         }
     }
@@ -128,7 +148,7 @@ impl Shelf {
         let items = self.items();
         if on {
             self.save(app, &items);
-        } else if let Err(error) = memory::forget(&self.file) {
+        } else if let Err(error) = self.memory().forget() {
             log::error!("Could not delete the remembered shelf: {error}");
         }
     }
@@ -207,5 +227,18 @@ impl Shelf {
             Some(id) => items.remove(id),
             None => items.clear(),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_shelf_and_programs_that_agree_part_with_files() {
+        assert!(may_part_with(Some(Origin::Shelf), false));
+        assert!(!may_part_with(Some(Origin::CopiedFiles), true));
+        assert!(!may_part_with(Some(Origin::CopiedPicture), true));
+        assert!(may_part_with(None, true) && !may_part_with(None, false));
     }
 }

@@ -1,14 +1,14 @@
 import { create } from "zustand";
 import { dock, on } from "../services/dock";
 import { launcher } from "../services/launcher";
-import type { HubTab, LauncherApp } from "../types/ipc";
+import type { HubTab, LauncherApp, ShortcutsReady } from "../types/ipc";
 import { useDockStore } from "./dockStore";
 import { useIslandStore } from "./islandStore";
 import { dismissPreview } from "./previewStore";
 
 export type LauncherView = "search" | "clipboard" | "hub" | "switcher" | "preview";
 
-interface LauncherStore {
+interface LauncherStore extends ShortcutsReady {
   open: boolean;
   view: LauncherView;
   /** The page of the hub that was open last; `null` for the first one. */
@@ -20,8 +20,6 @@ interface LauncherStore {
   recent: string[];
   userName: string;
   picture: string | null;
-  shortcutReady: boolean;
-  clipboardShortcutReady: boolean;
   /** Something worth telling, such as an application that would not start. */
   problem: string | null;
 }
@@ -37,6 +35,9 @@ export const useLauncherStore = create<LauncherStore>()(() => ({
   picture: null,
   shortcutReady: true,
   clipboardShortcutReady: true,
+  hubShortcutReady: true,
+  switcherShortcutReady: true,
+  previewShortcutReady: true,
   problem: null,
 }));
 

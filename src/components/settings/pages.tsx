@@ -464,7 +464,7 @@ const ISLAND_PARTS: { part: keyof IslandPreferences; title: string; hint?: strin
   {
     part: "capsLock",
     title: "Caps Lock on or off",
-    hint: "Every other key is ignored, and none is looked at while a game covers the dock",
+    hint: "Every other key is ignored, and none is looked at while a window fills its screen",
   },
   { part: "bluetooth", title: "Bluetooth devices that connect" },
   { part: "bluetoothGone", title: "Bluetooth devices that disconnect" },

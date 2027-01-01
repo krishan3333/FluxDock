@@ -73,6 +73,5 @@ function attemptQuietly(action: Promise<unknown>) {
 export async function connectSettings(): Promise<void> {
   await on("launcher:apps", (apps) => useLauncherStore.setState({ apps }));
   refresh();
-  const { apps, shortcutReady, clipboardShortcutReady } = await launcher.state();
-  useLauncherStore.setState({ apps, shortcutReady, clipboardShortcutReady });
+  useLauncherStore.setState(await launcher.state());
 }

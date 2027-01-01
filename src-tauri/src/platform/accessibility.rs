@@ -45,6 +45,11 @@ const NARRATOR: &str = "Narrator.exe";
 const LIVE_CAPTIONS: &str = "LiveCaptions.exe";
 const VOICE_ACCESS: &str = "VoiceAccess.exe";
 
+const IN_ITS_WINDOW: Error = Error::Control("It has to be closed in its own window");
+const IN_A_GAME: Error = Error::Control(
+    "This needs a key press, which a game may take for cheating. Leave the full screen first",
+);
+
 pub fn current() -> Aids {
     let flag = |key, name| registry::number(key, name) == Some(1);
     Aids {
@@ -60,12 +65,20 @@ pub fn current() -> Aids {
     }
 }
 
-pub fn set(aid: Aid, on: bool) -> Result<()> {
+/// Some are only reached by pressing keys, which `may_press` allows.
+pub fn set(aid: Aid, on: bool, may_press: bool) -> Result<()> {
+    let press = |keys: &[VIRTUAL_KEY]| {
+        if may_press {
+            press(keys)
+        } else {
+            Err(IN_A_GAME)
+        }
+    };
     match aid {
-        Aid::Magnifier => run(MAGNIFIER, on, Some(&[VK_LWIN, VK_ESCAPE])),
-        Aid::Narrator => run(NARRATOR, on, Some(&[VK_LWIN, VK_CONTROL, VK_RETURN])),
-        Aid::LiveCaptions => run(LIVE_CAPTIONS, on, None),
-        Aid::VoiceAccess => run(VOICE_ACCESS, on, None),
+        Aid::Magnifier => run(MAGNIFIER, on, || press(&[VK_LWIN, VK_ESCAPE])),
+        Aid::Narrator => run(NARRATOR, on, || press(&[VK_LWIN, VK_CONTROL, VK_RETURN])),
+        Aid::LiveCaptions => run(LIVE_CAPTIONS, on, || Err(IN_ITS_WINDOW)),
+        Aid::VoiceAccess => run(VOICE_ACCESS, on, || Err(IN_ITS_WINDOW)),
         Aid::ColorFilters => {
             // Windows offers programs nothing else, and the user may not have
             // allowed the shortcut.
@@ -113,8 +126,8 @@ fn program(name: &str) -> Option<bool> {
 
 /// Starts one of Windows' own programs, or ends it as its close button would.
 /// Some of them accept nothing from ordinary programs; those listen to
-/// `shortcut`, which Windows itself has for them.
-fn run(name: &str, on: bool, shortcut: Option<&[VIRTUAL_KEY]>) -> Result<()> {
+/// a shortcut that Windows itself has for them, which `otherwise` presses.
+fn run(name: &str, on: bool, otherwise: impl FnOnce() -> Result<()>) -> Result<()> {
     let running = processes(name);
     if on != running.is_empty() {
         return Ok(());
@@ -122,10 +135,10 @@ fn run(name: &str, on: bool, shortcut: Option<&[VIRTUAL_KEY]>) -> Result<()> {
     if on {
         return actions::open_file(&in_system_folder(name));
     }
-    match (close_windows(&running), shortcut) {
-        (true, _) => Ok(()),
-        (false, Some(keys)) => press(keys),
-        (false, None) => Err(Error::Control("It has to be closed in its own window")),
+    if close_windows(&running) {
+        Ok(())
+    } else {
+        otherwise()
     }
 }
 
@@ -172,7 +185,7 @@ fn strokes(keys: &[VIRTUAL_KEY]) -> Vec<(VIRTUAL_KEY, KEYBD_EVENT_FLAGS)> {
     down.chain(up).collect()
 }
 
-/// Only ever after a click on the switch itself.
+/// Only ever after a click on the switch itself, and never during a game.
 fn press(keys: &[VIRTUAL_KEY]) -> Result<()> {
     let inputs: Vec<INPUT> = strokes(keys)
         .into_iter()

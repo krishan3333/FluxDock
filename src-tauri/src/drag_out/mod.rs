@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::{
     clipboard::{Clipboard, Content},
     dock::{window, DockState},
-    platform::drag_source,
+    platform::drag_source::{self, Origin},
     settings::DragOut,
     shelf::Shelf,
     utils::{Error, Result},
@@ -34,7 +34,7 @@ pub fn drag_shelved(
 ) -> Result<()> {
     let files = shelf.files(&app, id)?;
     let way = dock.preferences().shelf_drag;
-    drag(&app, files.clone(), way)?;
+    drag(&app, files.clone(), way, Origin::Shelf)?;
     if way == DragOut::Move {
         thread::sleep(MOVING);
         shelf.let_go_of_moved(&app, &files);
@@ -46,22 +46,28 @@ pub fn drag_shelved(
 /// expects a history to take things away.
 #[tauri::command(async)]
 pub fn drag_clip(app: AppHandle, clipboard: State<Clipboard>, id: u64) -> Result<()> {
-    let files = match clipboard.content(id)? {
-        Content::Files(files) => files.into_iter().filter(|file| file.exists()).collect(),
-        Content::Image(picture) => vec![keep(&pictures(&app)?, &picture.png)?],
-        Content::Text(_) => Vec::new(),
+    let (files, origin) = match clipboard.content(id)? {
+        Content::Files(files) => (
+            files.into_iter().filter(|file| file.exists()).collect(),
+            Origin::CopiedFiles,
+        ),
+        Content::Image(picture) => (
+            vec![keep(&pictures(&app)?, &picture.png)?],
+            Origin::CopiedPicture,
+        ),
+        Content::Text(_) => (Vec::new(), Origin::CopiedFiles),
     };
     if files.is_empty() {
         return Err(Error::FileGone);
     }
-    drag(&app, files, DragOut::Copy)
+    drag(&app, files, DragOut::Copy, origin)
 }
 
 /// Windows only lets the thread with the window begin one.
-fn drag(app: &AppHandle, files: Vec<PathBuf>, way: DragOut) -> Result<()> {
+fn drag(app: &AppHandle, files: Vec<PathBuf>, way: DragOut, origin: Origin) -> Result<()> {
     let (sender, done) = mpsc::channel();
     window::with_handle(app, move |window| {
-        let _ = sender.send(drag_source::drag(window, &files, way));
+        let _ = sender.send(drag_source::drag(window, &files, way, origin));
     });
     done.recv().unwrap_or(Err(Error::Refused)).map(drop)
 }

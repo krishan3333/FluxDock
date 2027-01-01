@@ -89,6 +89,18 @@ pub fn pick() -> Result<Option<Rgb>> {
     picker.draw();
     PICKER.set(Some(picker));
     register_class();
+    let window = unsafe { ask((left, top), (width, height)) };
+    // Taken before the window goes: that may still have something to say, and a
+    // second request to stop would end whatever this thread does next.
+    let result = PICKER.take().and_then(|picker| picker.result);
+    unsafe {
+        let _ = DestroyWindow(window?);
+    }
+    Ok(result)
+}
+
+/// Returns the window once the user has decided.
+unsafe fn ask((left, top): (i32, i32), (width, height): (i32, i32)) -> windows::core::Result<HWND> {
     unsafe {
         let window = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
@@ -104,7 +116,7 @@ pub fn pick() -> Result<Option<Rgb>> {
             Some(GetModuleHandleW(None)?.into()),
             None,
         )?;
-        SetWindowPos(
+        let shown = SetWindowPos(
             window,
             Some(HWND_TOPMOST),
             left,
@@ -112,7 +124,11 @@ pub fn pick() -> Result<Option<Rgb>> {
             width,
             height,
             SWP_SHOWWINDOW,
-        )?;
+        );
+        if let Err(error) = shown {
+            let _ = DestroyWindow(window);
+            return Err(error);
+        }
         // Without the keyboard the mouse still works.
         if !SetForegroundWindow(window).as_bool() {
             log::info!("The colour picker has no keyboard");
@@ -122,9 +138,7 @@ pub fn pick() -> Result<Option<Rgb>> {
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
             DispatchMessageW(&message);
         }
-        let result = PICKER.take().and_then(|picker| picker.result);
-        let _ = DestroyWindow(window);
-        Ok(result)
+        Ok(window)
     }
 }
 
@@ -203,12 +217,14 @@ unsafe extern "system" fn procedure(
 }
 
 fn finish(take: bool) {
-    with_picker(|picker| {
+    let asked = with_picker(|picker| {
         if take {
             picker.result = color_at(&picker.screen.pixels, picker.at);
         }
     });
-    unsafe { PostQuitMessage(0) };
+    if asked.is_some() {
+        unsafe { PostQuitMessage(0) };
+    }
 }
 
 fn move_to(window: HWND, place: impl FnOnce((i32, i32)) -> (i32, i32)) {
@@ -533,6 +549,23 @@ mod tests {
         }
         // The chosen point is in the middle, and looks as it did.
         assert!(same(239, 249) && !same(209, 219));
+    }
+
+    #[test]
+    fn a_window_that_goes_after_the_choice_ends_nothing_else() {
+        use windows::Win32::UI::WindowsAndMessaging::{PeekMessageW, PM_REMOVE, WM_QUIT};
+        let is_ended = || unsafe {
+            let mut message = MSG::default();
+            PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool()
+                && message.message == WM_QUIT
+        };
+        PICKER.set(Some(picker((5, 7))));
+        finish(true);
+        assert!(is_ended());
+        let picked = PICKER.take().and_then(|picker| picker.result);
+        assert_eq!(picked, Some([7, 7, 5]));
+        finish(false);
+        assert!(!is_ended());
     }
 
     /// To look at: set `FLUXDOCK_LENS` to a file to write.

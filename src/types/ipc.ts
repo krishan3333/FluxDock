@@ -464,7 +464,13 @@ export interface LauncherState {
   /** False while another program holds the global shortcut. */
   shortcutReady: boolean;
   clipboardShortcutReady: boolean;
+  /** These are true while they are not set, too. */
+  hubShortcutReady: boolean;
+  switcherShortcutReady: boolean;
+  previewShortcutReady: boolean;
 }
+
+export type ShortcutsReady = Pick<LauncherState, Extract<keyof LauncherState, `${string}Ready`>>;
 
 export interface Metrics {
   /** Percent of all processors together. */
