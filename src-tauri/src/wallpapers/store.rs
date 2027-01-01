@@ -1,4 +1,4 @@
-//! Adapted from PixelPerch (https://github.com/Rover1218/PixelPerch), MIT, Copyright (c) 2026 Rover1218.
+//! Parts of this are adapted from open-source work, see THIRD-PARTY-NOTICES.txt.
 //!
 //! What is kept on disk: lists, pictures, and copies of the user's own wallpaper.
 //! Everything is in one folder of our own, and its size has a limit.

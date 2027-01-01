@@ -1,4 +1,4 @@
-//! Adapted from PixelPerch (https://github.com/Rover1218/PixelPerch), MIT, Copyright (c) 2026 Rover1218.
+//! Parts of this are adapted from open-source work, see THIRD-PARTY-NOTICES.txt.
 //! Screen time: how long each application was in front while someone was there,
 //! and how long it ran behind others meanwhile.
 //!

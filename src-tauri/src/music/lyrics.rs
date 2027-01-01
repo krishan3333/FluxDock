@@ -1,4 +1,4 @@
-//! Adapted from PixelPerch (https://github.com/Rover1218/PixelPerch), MIT, Copyright (c) 2026 Rover1218.
+//! Parts of this are adapted from open-source work, see THIRD-PARTY-NOTICES.txt.
 //!
 //! The words of a song with their times, from LRCLIB. It is sent the title and
 //! the artist; how long the song lasts is only compared here.

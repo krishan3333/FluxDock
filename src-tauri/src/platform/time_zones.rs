@@ -1,4 +1,4 @@
-//! Adapted from PixelPerch (https://github.com/Rover1218/PixelPerch), MIT, Copyright (c) 2026 Rover1218.
+//! Parts of this are adapted from open-source work, see THIRD-PARTY-NOTICES.txt.
 //!
 //! Time zones by name, from the ICU that comes with Windows, so that there is no
 //! table of them to keep up to date. Times are in seconds since 1970.

@@ -1,4 +1,4 @@
-//! Adapted from PixelPerch (https://github.com/Rover1218/PixelPerch), MIT, Copyright (c) 2026 Rover1218.
+//! Parts of this are adapted from open-source work, see THIRD-PARTY-NOTICES.txt.
 //!
 //! Turns documents, spreadsheets and presentations into other formats with the
 //! Microsoft Office on this computer. It works unseen, on a copy, and runs no

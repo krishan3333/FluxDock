@@ -1,4 +1,4 @@
-//! Adapted from PixelPerch (https://github.com/Rover1218/PixelPerch), MIT, Copyright (c) 2026 Rover1218.
+//! Parts of this are adapted from open-source work, see THIRD-PARTY-NOTICES.txt.
 //!
 //! The applications installed lately. Windows does not say when one came, so it
 //! is read from what an installation leaves behind: a shortcut in the Start

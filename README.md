@@ -209,6 +209,6 @@ Before publishing, put the signed installer in `download/`, run `npm run build:s
 
 ## License
 
-FluxDock is available under the [MIT License](LICENSE). Parts of it are adapted from [PixelPerch](https://github.com/Rover1218/PixelPerch) by Rover1218, also under the MIT License. Dependencies retain their [third-party licenses](THIRD-PARTY-NOTICES.txt).
+FluxDock is available under the [MIT License](LICENSE). Dependencies and adapted open-source parts retain their [third-party licenses](THIRD-PARTY-NOTICES.txt).
 
 The demo uses FluxDock’s React components with sample apps, windows and media. The illustrated wallpapers and instrumental soundtrack were created for this tour.

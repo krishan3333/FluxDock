@@ -1,4 +1,4 @@
-//! Adapted from PixelPerch (https://github.com/Rover1218/PixelPerch), MIT, Copyright (c) 2026 Rover1218.
+//! Parts of this are adapted from open-source work, see THIRD-PARTY-NOTICES.txt.
 //! The running processes: what each of them uses, and how to end one.
 //!
 //! The whole list comes from Windows in one go, so that no process has to be

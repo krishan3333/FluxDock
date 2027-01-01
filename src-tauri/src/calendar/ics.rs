@@ -1,4 +1,4 @@
-//! Adapted from PixelPerch (https://github.com/Rover1218/PixelPerch), MIT, Copyright (c) 2026 Rover1218.
+//! Parts of this are adapted from open-source work, see THIRD-PARTY-NOTICES.txt.
 //!
 //! Reads a calendar file (iCalendar, RFC 5545) as Google Calendar and Outlook
 //! serve them: its events between two times, with repeating ones laid out.

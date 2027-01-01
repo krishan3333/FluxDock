@@ -1,4 +1,4 @@
-//! Adapted from PixelPerch (https://github.com/Rover1218/PixelPerch), MIT, Copyright (c) 2026 Rover1218.
+//! Parts of this are adapted from open-source work, see THIRD-PARTY-NOTICES.txt.
 //!
 //! The days a repeating event falls on: RRULE of RFC 5545, for events that
 //! repeat daily or less often. Times are seconds on the event's own clock.

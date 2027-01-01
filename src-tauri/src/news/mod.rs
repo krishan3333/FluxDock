@@ -1,4 +1,4 @@
-//! Adapted from PixelPerch (https://github.com/Rover1218/PixelPerch), MIT, Copyright (c) 2026 Rover1218.
+//! Parts of this are adapted from open-source work, see THIRD-PARTY-NOTICES.txt.
 //!
 //! Small things worth a glance in the Dynamic Island: Caps Lock, brightness,
 //! Bluetooth devices and Wi-Fi networks. Each is followed only while its switch

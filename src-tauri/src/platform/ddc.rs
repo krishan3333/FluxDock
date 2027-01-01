@@ -1,4 +1,4 @@
-//! Adapted from PixelPerch (https://github.com/Rover1218/PixelPerch), MIT, Copyright (c) 2026 Rover1218.
+//! Parts of this are adapted from open-source work, see THIRD-PARTY-NOTICES.txt.
 //!
 //! Brightness of screens on a cable, which is the screen's own setting. It is
 //! asked for over that cable (DDC/CI), which is slow, and some adapters blank
