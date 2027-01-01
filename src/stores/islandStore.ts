@@ -5,7 +5,19 @@ import { useDockStore } from "./dockStore";
 import type { Battery, FocusTimer, InUse, Media, MediaAction, Notice, Notices, SoonEvent, TimerAction, Volume } from "../types/ipc";
 import { type Glance, newlyInUse } from "../utils/island";
 
-const GLANCE_MS: Record<Glance, number> = { volume: 1800, inUse: 4000, microphone: 2200, battery: 4500, notifications: 6000, event: 20_000 };
+const GLANCE_MS: Record<Glance, number> = {
+  volume: 1800,
+  brightness: 1800,
+  capsLock: 1600,
+  bluetooth: 4000,
+  bluetoothGone: 3000,
+  wifi: 3500,
+  inUse: 4000,
+  microphone: 2200,
+  battery: 4500,
+  event: 20_000,
+  notifications: 6000,
+};
 /** How long news stays after the pointer leaves it. */
 const RELEASE_MS = 900;
 /** How long a paused song stays before the island comes to rest. */
@@ -169,6 +181,14 @@ function showVolume(volume: Volume | null) {
 
 const timeouts = new Map<Glance, ReturnType<typeof setTimeout>>();
 let held = false;
+const muffled: Glance[] = [];
+
+/** Keeps quiet about one kind until the returned function is called. */
+export function muffle(kind: Glance): () => void {
+  muffled.push(kind);
+  dropGlance(kind);
+  return () => void muffled.splice(muffled.indexOf(kind), 1);
+}
 
 function expire(kind: Glance, delay: number) {
   clearTimeout(timeouts.get(kind));
@@ -193,8 +213,9 @@ function dropGlances() {
   setState({ glances: [] });
 }
 
-function glance(kind: Glance) {
+export function glance(kind: Glance) {
   const { glances, expanded } = getState();
+  if (muffled.includes(kind)) return;
   if (kind === "volume" && (expanded || volumeCardOpen())) return;
   if (!glances.includes(kind)) setState({ glances: [...glances, kind] });
   if (!held) expire(kind, GLANCE_MS[kind]);

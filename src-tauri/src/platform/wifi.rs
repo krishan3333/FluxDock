@@ -7,11 +7,13 @@ use windows::{
     Win32::{
         Foundation::{ERROR_ACCESS_DENIED, HANDLE, WIN32_ERROR},
         NetworkManagement::WiFi::{
-            dot11_BSS_type_any, wlan_connection_mode_profile, WlanCloseHandle, WlanConnect,
+            dot11_BSS_type_any, wlan_connection_mode_profile, wlan_interface_state_connected,
+            wlan_intf_opcode_current_connection, WlanCloseHandle, WlanConnect, WlanDisconnect,
             WlanEnumInterfaces, WlanFreeMemory, WlanGetAvailableNetworkList, WlanOpenHandle,
-            WlanScan, WLAN_AVAILABLE_NETWORK, WLAN_AVAILABLE_NETWORK_CONNECTED,
-            WLAN_AVAILABLE_NETWORK_HAS_PROFILE, WLAN_AVAILABLE_NETWORK_LIST,
-            WLAN_CONNECTION_PARAMETERS, WLAN_INTERFACE_INFO_LIST,
+            WlanQueryInterface, WlanScan, DOT11_SSID, WLAN_AVAILABLE_NETWORK,
+            WLAN_AVAILABLE_NETWORK_CONNECTED, WLAN_AVAILABLE_NETWORK_HAS_PROFILE,
+            WLAN_AVAILABLE_NETWORK_LIST, WLAN_CONNECTION_ATTRIBUTES, WLAN_CONNECTION_PARAMETERS,
+            WLAN_INTERFACE_INFO, WLAN_INTERFACE_INFO_LIST,
         },
     },
 };
@@ -61,19 +63,37 @@ impl Client {
     }
 
     fn adapters(&self) -> Result<Vec<GUID>> {
+        let adapters = self.interfaces()?;
+        Ok(adapters.iter().map(|one| one.InterfaceGuid).collect())
+    }
+
+    fn interfaces(&self) -> Result<Vec<WLAN_INTERFACE_INFO>> {
         let mut list = Owned::<WLAN_INTERFACE_INFO_LIST>(std::ptr::null_mut());
         check(unsafe { WlanEnumInterfaces(self.0, None, &mut list.0) })?;
-        let adapters = unsafe {
-            let first = (&raw const (*list.0).InterfaceInfo).cast();
-            std::slice::from_raw_parts::<windows::Win32::NetworkManagement::WiFi::WLAN_INTERFACE_INFO>(
-                first,
-                (*list.0).dwNumberOfItems as usize,
-            )
+        let interfaces = unsafe {
+            let first = (&raw const (*list.0).InterfaceInfo).cast::<WLAN_INTERFACE_INFO>();
+            std::slice::from_raw_parts(first, (*list.0).dwNumberOfItems as usize)
         };
-        Ok(adapters
-            .iter()
-            .map(|adapter| adapter.InterfaceGuid)
-            .collect())
+        Ok(interfaces.to_vec())
+    }
+
+    /// The network an adapter is on. Asked of the adapter itself, which also
+    /// answers when Windows keeps the list of networks to itself.
+    fn current(&self, adapter: &GUID) -> Result<String> {
+        let mut size = 0;
+        let mut answer = Owned::<WLAN_CONNECTION_ATTRIBUTES>(std::ptr::null_mut());
+        check(unsafe {
+            WlanQueryInterface(
+                self.0,
+                adapter,
+                wlan_intf_opcode_current_connection,
+                None,
+                &mut size,
+                (&raw mut answer.0).cast(),
+                None,
+            )
+        })?;
+        Ok(unsafe { ssid(&(*answer.0).wlanAssociationAttributes.dot11Ssid) })
     }
 
     fn networks(&self, adapter: &GUID) -> Result<Vec<Found>> {
@@ -85,22 +105,23 @@ impl Client {
         };
         Ok(networks
             .iter()
-            .map(|network| {
-                let length = (network.dot11Ssid.uSSIDLength as usize).min(32);
-                Found {
-                    network: WifiNetwork {
-                        name: String::from_utf8_lossy(&network.dot11Ssid.ucSSID[..length])
-                            .into_owned(),
-                        bars: bars(network.wlanSignalQuality),
-                        secure: network.bSecurityEnabled.as_bool(),
-                        known: network.dwFlags & WLAN_AVAILABLE_NETWORK_HAS_PROFILE != 0,
-                        connected: network.dwFlags & WLAN_AVAILABLE_NETWORK_CONNECTED != 0,
-                    },
-                    profile: network.strProfileName,
-                }
+            .map(|network| Found {
+                network: WifiNetwork {
+                    name: ssid(&network.dot11Ssid),
+                    bars: bars(network.wlanSignalQuality),
+                    secure: network.bSecurityEnabled.as_bool(),
+                    known: network.dwFlags & WLAN_AVAILABLE_NETWORK_HAS_PROFILE != 0,
+                    connected: network.dwFlags & WLAN_AVAILABLE_NETWORK_CONNECTED != 0,
+                },
+                profile: network.strProfileName,
             })
             .collect())
     }
+}
+
+fn ssid(name: &DOT11_SSID) -> String {
+    let length = (name.uSSIDLength as usize).min(name.ucSSID.len());
+    String::from_utf8_lossy(&name.ucSSID[..length]).into_owned()
 }
 
 /// The scale the network widget uses, from 0 to 5.
@@ -172,6 +193,32 @@ pub fn connect(name: &str) -> Result<()> {
         }
     }
     Err(Error::UnknownNetwork)
+}
+
+/// Leaves the network. Windows does not join it again by itself until asked.
+pub fn disconnect() -> Result<()> {
+    let client = Client::open()?;
+    for adapter in client.interfaces()? {
+        if adapter.isState == wlan_interface_state_connected {
+            check(unsafe { WlanDisconnect(client.0, &adapter.InterfaceGuid, None) })?;
+        }
+    }
+    Ok(())
+}
+
+/// The network this computer is on, with or without internet. It has an empty
+/// name when Windows does not want to give that away. An error when it cannot
+/// be told now, such as on a computer without Wi-Fi.
+pub fn joined() -> Result<Option<String>> {
+    let client = Client::open()?;
+    let adapters = client.interfaces()?;
+    if adapters.is_empty() {
+        return Err(Error::UnknownNetwork);
+    }
+    let on = adapters
+        .iter()
+        .find(|adapter| adapter.isState == wlan_interface_state_connected);
+    Ok(on.map(|adapter| client.current(&adapter.InterfaceGuid).unwrap_or_default()))
 }
 
 fn each_radio(mut visit: impl FnMut(RadioName, &Radio) -> Result<()>) -> Result<()> {
@@ -251,6 +298,12 @@ mod tests {
         println!(
             "{radios:?}, {:?} networks",
             networks.map(|networks| networks.len())
+        );
+        let joined = joined().unwrap();
+        println!(
+            "joined: {}, named: {}",
+            joined.is_some(),
+            joined.is_some_and(|name| !name.is_empty())
         );
         assert!(matches!(
             connect("no such network"),

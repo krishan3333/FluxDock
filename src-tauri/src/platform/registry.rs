@@ -8,8 +8,9 @@ use windows::{
         Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, WIN32_ERROR},
         System::Registry::{
             RegCloseKey, RegDeleteKeyValueW, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW,
-            RegSetKeyValueW, HKEY, HKEY_CURRENT_USER, KEY_READ, REG_ROUTINE_FLAGS, REG_SZ,
-            RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_QWORD, RRF_RT_REG_SZ,
+            RegSetKeyValueW, HKEY, HKEY_CURRENT_USER, KEY_READ, REG_BINARY, REG_DWORD,
+            REG_ROUTINE_FLAGS, REG_SZ, REG_VALUE_TYPE, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD,
+            RRF_RT_REG_QWORD, RRF_RT_REG_SZ,
         },
     },
 };
@@ -45,9 +46,10 @@ pub fn long_number(key: &str, name: &str) -> Option<u64> {
 }
 
 pub fn binary(key: &str, name: &str) -> Option<Vec<u8>> {
-    let mut buffer = [0; 64];
+    let mut buffer = vec![0; 8192];
     let size = read(key, name, RRF_RT_REG_BINARY, &mut buffer)?;
-    Some(buffer[..size].to_vec())
+    buffer.truncate(size);
+    Some(buffer)
 }
 
 pub fn text(key: &str, name: &str) -> Option<String> {
@@ -94,18 +96,31 @@ pub fn subkeys(key: &str) -> Vec<String> {
     names
 }
 
-pub fn set_text(key: &str, name: &str, value: &str) -> Result<()> {
-    let units: Vec<u16> = value.encode_utf16().chain([0]).collect();
+fn write(key: &str, name: &str, kind: REG_VALUE_TYPE, data: &[u8]) -> Result<()> {
     check(unsafe {
         RegSetKeyValueW(
             HKEY_CURRENT_USER,
             &HSTRING::from(key),
             &HSTRING::from(name),
-            REG_SZ.0,
-            Some(units.as_ptr().cast()),
-            (units.len() * size_of::<u16>()) as u32,
+            kind.0,
+            Some(data.as_ptr().cast()),
+            data.len() as u32,
         )
     })
+}
+
+pub fn set_text(key: &str, name: &str, value: &str) -> Result<()> {
+    let units = value.encode_utf16().chain([0]);
+    let data: Vec<u8> = units.flat_map(u16::to_le_bytes).collect();
+    write(key, name, REG_SZ, &data)
+}
+
+pub fn set_number(key: &str, name: &str, value: u32) -> Result<()> {
+    write(key, name, REG_DWORD, &value.to_le_bytes())
+}
+
+pub fn set_binary(key: &str, name: &str, value: &[u8]) -> Result<()> {
+    write(key, name, REG_BINARY, value)
 }
 
 /// Deleting something that is not there succeeds.

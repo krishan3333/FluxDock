@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::applications::AppIdentity;
 
-pub use dock::{DockPreferences, DragOut, Theme};
+pub use dock::{DockPreferences, DragOut, IslandPreferences, Theme};
 pub use shortcut::Shortcut;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

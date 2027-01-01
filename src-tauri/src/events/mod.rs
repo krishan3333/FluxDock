@@ -10,6 +10,7 @@ use crate::{
     dock::{DockState, PreferenceSnapshot, Surroundings},
     gauges::{Language, Speed},
     island::{Battery, InUse, MediaView, TimerView, Volume},
+    news::News,
     notifications::{Counts, NoticesView},
     platform::{screen, user},
     shelf::ItemView,
@@ -23,6 +24,10 @@ fn emit(app: &AppHandle, event: &str, payload: impl serde::Serialize + Clone) {
     if let Err(error) = app.emit(event, payload) {
         log::warn!("Could not send {event}: {error}");
     }
+}
+
+pub fn news(app: &AppHandle, news: &News) {
+    emit(app, "island:news", news);
 }
 
 pub fn snapshot(app: &AppHandle, snapshot: &DockSnapshot) {

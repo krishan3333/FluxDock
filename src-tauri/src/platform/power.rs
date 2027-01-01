@@ -1,12 +1,15 @@
 //! Battery level and charger, reported by Windows when they change.
 
-use windows::Win32::{
-    Foundation::{HANDLE, HWND},
-    System::{
-        Power::{GetSystemPowerStatus, RegisterPowerSettingNotification, SYSTEM_POWER_STATUS},
-        SystemServices::{GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING},
+use windows::{
+    core::GUID,
+    Win32::{
+        Foundation::{HANDLE, HWND},
+        System::{
+            Power::{GetSystemPowerStatus, RegisterPowerSettingNotification, SYSTEM_POWER_STATUS},
+            SystemServices::{GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING},
+        },
+        UI::WindowsAndMessaging::DEVICE_NOTIFY_WINDOW_HANDLE,
     },
-    UI::WindowsAndMessaging::DEVICE_NOTIFY_WINDOW_HANDLE,
 };
 
 use crate::{island::Battery, system::BatteryDetails};
@@ -30,6 +33,11 @@ pub fn notify(window: HWND) {
             log::warn!("Could not watch the battery: {error}");
         }
     }
+}
+
+/// Whether a change that arrives with `WM_POWERBROADCAST` is one of these.
+pub fn is_battery(setting: &GUID) -> bool {
+    [GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING].contains(setting)
 }
 
 fn status() -> Option<SYSTEM_POWER_STATUS> {

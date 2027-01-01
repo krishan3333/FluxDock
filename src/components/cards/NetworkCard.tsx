@@ -1,63 +1,18 @@
 import { Bluetooth, Lock, Wifi } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useJoin, useNearby } from "../../hooks/useNearby";
 import { system } from "../../services/system";
 import { useSystemStore } from "../../stores/systemStore";
-import type { Radios, WifiNetwork } from "../../types/ipc";
+import type { Radios } from "../../types/ipc";
 import { networkIcon, wifiIcon } from "../widgets/icons";
 import { CardLinks, openPage, Toggle } from "./Card";
-
-const INTERVAL = 3_000;
-/** Looking for new networks takes the radio some effort. */
-const SCAN_EVERY = 5;
-const CONNECT_PATIENCE = 15_000;
-
-/** What Windows reports about nearby networks and the radios while the card is open. */
-function useNearby() {
-  const [radios, setRadios] = useState<Radios | null>(null);
-  /** `undefined` until known, `null` when Windows keeps them to itself. */
-  const [networks, setNetworks] = useState<WifiNetwork[] | null>();
-
-  const look = useCallback(async (scan: boolean) => {
-    const [radios, networks] = await Promise.allSettled([system.radios(), system.wifiNetworks(scan)]);
-    if (radios.status === "fulfilled") setRadios(radios.value);
-    // Without a Wi-Fi service there is nothing to list.
-    setNetworks(networks.status === "fulfilled" ? networks.value : []);
-  }, []);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    let stopped = false;
-    const next = async (count: number) => {
-      await look(count % SCAN_EVERY === 0);
-      if (!stopped) timer = setTimeout(next, INTERVAL, count + 1);
-    };
-    void next(0);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [look]);
-
-  return { radios, networks, look };
-}
 
 export function NetworkCard() {
   const current = useSystemStore((state) => state.network);
   const { radios, networks, look } = useNearby();
   const [switching, setSwitching] = useState<keyof Radios | null>(null);
-  const [joining, setJoining] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const joined = networks?.some(({ name, connected }) => connected && name === joining) ?? false;
-
-  useEffect(() => {
-    if (!joining) return;
-    if (joined) return setJoining(null);
-    const timer = setTimeout(() => {
-      setJoining(null);
-      setProblem(`Could not connect to ${joining}`);
-    }, CONNECT_PATIENCE);
-    return () => clearTimeout(timer);
-  }, [joining, joined]);
+  const { joining, join } = useJoin(networks, setProblem);
 
   const toggle = async (name: keyof Radios, on: boolean) => {
     setSwitching(name);
@@ -69,18 +24,6 @@ export function NetworkCard() {
       setProblem(String(error));
     }
     setSwitching(null);
-  };
-
-  const join = (network: WifiNetwork) => {
-    if (network.connected) return;
-    // Windows asks for passwords itself.
-    if (!network.known) return openPage("wifi");
-    setProblem(null);
-    setJoining(network.name);
-    system.connectWifi(network.name).catch((error: unknown) => {
-      setJoining(null);
-      setProblem(String(error));
-    });
   };
 
   const Icon = networkIcon(current ?? null);

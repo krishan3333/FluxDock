@@ -8,6 +8,7 @@ mod backup;
 mod calendar;
 mod clipboard;
 mod commands;
+mod controls;
 mod dock;
 mod drag_out;
 mod drops;
@@ -16,6 +17,7 @@ mod files;
 mod gauges;
 mod island;
 mod music;
+mod news;
 mod notes;
 mod notifications;
 mod platform;
@@ -154,6 +156,17 @@ pub fn run() {
             notes::write_note,
             notes::remove_note,
             notes::restore_note,
+            controls::switches,
+            controls::set_switch,
+            controls::screens,
+            controls::set_screen,
+            controls::leave_wifi,
+            controls::bluetooth_devices,
+            controls::connect_bluetooth,
+            controls::aids,
+            controls::set_aid,
+            controls::projecting,
+            controls::set_projection,
             commands::restart_app,
             commands::quit_app,
             screen_time::screen_time,
@@ -219,6 +232,7 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     // Before the watcher, which reports the battery to it.
     island::start(app)?;
     weather::start(app); // Before the network, which reports to it.
+    app.manage(news::Follower::default()); // As above.
     system::start(app);
     app.manage(notifications::Notifications::default());
     app.manage(files::Files::default());
@@ -333,6 +347,7 @@ fn on_shell_event(app: &AppHandle, event: ShellEvent) {
             calendar::recheck(app);
             events::clock(app);
         }
+        ShellEvent::News(news) => events::news(app, &news),
         ShellEvent::Metrics(metrics) => events::metrics(app, metrics),
         ShellEvent::Activated => {
             screen_time::front_changed(app);

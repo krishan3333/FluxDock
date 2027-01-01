@@ -343,6 +343,7 @@ pub fn change_preferences(
     }
     if new.island != old.island || new.badges != old.badges {
         notifications::refresh(app);
+        crate::news::refresh(app);
     }
     if new.bin != old.bin {
         recycle_bin::refresh(app);

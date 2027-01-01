@@ -24,6 +24,7 @@ use super::{
     apps_folder,
     com::ComGuard,
     media::{age_of, wait, PATIENCE},
+    quiet,
 };
 use crate::{
     notifications::{Access, Key, Notice},
@@ -150,7 +151,7 @@ fn texts(notification: &UserNotification) -> windows::core::Result<Vec<String>> 
 pub fn is_quiet() -> bool {
     let state = unsafe { SHQueryUserNotificationState() };
     let mode = ToastNotificationManager::GetDefault().and_then(|user| user.NotificationMode());
-    silences(state.ok().map(|state| state.0), mode.ok())
+    silences(state.ok().map(|state| state.0), mode.ok()) || quiet::is_on() == Some(true)
 }
 
 /// Older versions of Windows 11 cannot tell the mode.

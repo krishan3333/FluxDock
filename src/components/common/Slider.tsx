@@ -13,11 +13,13 @@ interface SliderProps {
   /** For screen readers, when the bare number says too little. */
   valueText?: string;
   dimmed?: boolean;
+  /** A wide bar, where there is room for one. */
+  thick?: boolean;
   onChange: (value: number) => void;
 }
 
 export function Slider(props: SliderProps) {
-  const { label, value, min = 0, max = 100, step = 1, valueText, dimmed = false, onChange } = props;
+  const { label, value, min = 0, max = 100, step = 1, valueText, dimmed = false, thick = false, onChange } = props;
   const { spring } = useMotionTokens();
   const track = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -57,7 +59,11 @@ export function Slider(props: SliderProps) {
     >
       <div
         ref={track}
-        className={`h-1.5 w-full overflow-hidden rounded-full bg-tint/14 transition-transform duration-150 group-hover/slider:scale-y-150 ${dragging ? "scale-y-150" : ""}`}
+        className={`w-full overflow-hidden rounded-full bg-tint/14 transition-transform duration-150 ${
+          thick
+            ? `h-6 group-hover/slider:scale-y-108 ${dragging ? "scale-y-108" : ""}`
+            : `h-1.5 group-hover/slider:scale-y-150 ${dragging ? "scale-y-150" : ""}`
+        }`}
       >
         <motion.div
           className={`h-full origin-left transition-colors duration-150 ${dimmed ? "bg-ink-muted" : "from-accent-2 to-accent bg-linear-to-r"}`}

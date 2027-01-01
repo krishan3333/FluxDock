@@ -7,6 +7,7 @@ import { connectDock } from "./stores/dockStore";
 import { connectGauges } from "./stores/gaugeStore";
 import { connectIsland } from "./stores/islandStore";
 import { connectLauncher } from "./stores/launcherStore";
+import { connectNews } from "./stores/newsStore";
 import { connectPreviews } from "./stores/previewStore";
 import { connectFilePreview } from "./stores/filePreviewStore";
 import { connectShelf } from "./stores/shelfStore";
@@ -20,6 +21,7 @@ export function connect() {
     connectBin, // Before the dock, whose preferences it waits for.
     connectDock,
     connectIsland,
+    connectNews,
     connectSystem,
     connectWeather,
     connectLauncher,

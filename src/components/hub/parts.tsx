@@ -41,10 +41,12 @@ interface SwitchTileProps {
   /** Opens more about it. */
   onMore?: () => void;
   moreIcon?: LucideIcon;
+  /** The name of what that opens, to find the button again afterwards. */
+  opens?: string;
 }
 
 /** A large switch, lit in the user's colour while it is on. */
-export function SwitchTile({ icon: Icon, name, detail, on, disabled, onChange, onMore, moreIcon: More }: SwitchTileProps) {
+export function SwitchTile({ icon: Icon, name, detail, on, disabled, onChange, onMore, moreIcon: More, opens }: SwitchTileProps) {
   return (
     <div className={`tile h-[68px] transition-opacity duration-150 ${disabled ? "opacity-45" : ""}`}>
       <button
@@ -72,6 +74,7 @@ export function SwitchTile({ icon: Icon, name, detail, on, disabled, onChange, o
         <button
           type="button"
           aria-label={`More about ${name}`}
+          data-opens={opens}
           className="text-ink-muted hover:text-ink absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-full transition duration-150 hover:bg-tint/10 active:scale-90"
           onClick={onMore}
         >

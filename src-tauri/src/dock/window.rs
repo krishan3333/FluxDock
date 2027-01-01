@@ -244,6 +244,7 @@ pub fn change_visibility(app: &AppHandle, edit: impl FnOnce(&mut Visibility) + S
     on_main(app, move |app, window| {
         let visible = app.state::<DockState>().change_visibility(edit);
         notifications::refresh(app);
+        crate::news::refresh(app);
         if window.is_visible().is_ok_and(|current| current == visible) {
             return;
         }

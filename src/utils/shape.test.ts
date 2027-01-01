@@ -7,7 +7,7 @@ import type { Widget } from "../types/ipc";
 
 const rest = {
   places: DEFAULT_PLACES,
-  island: { enabled: true, media: true, volume: true, microphone: true, battery: true, inUse: true, notifications: false },
+  island: { enabled: true, media: true, volume: true, microphone: true, battery: true, inUse: true, notifications: false, capsLock: true, brightness: true, bluetooth: true, bluetoothGone: false, wifi: false },
   launcherButton: true,
   tray: true, bin: false,
 };

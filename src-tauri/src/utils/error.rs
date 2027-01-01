@@ -32,6 +32,8 @@ pub enum Error {
     UnknownDevice,
     #[error("The brightness of this screen cannot be changed")]
     Brightness,
+    #[error("{0}")]
+    Control(&'static str),
     #[error("It is no longer in the clipboard history")]
     ClipGone,
     #[error("That notification is no longer there")]

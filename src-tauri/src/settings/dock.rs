@@ -117,6 +117,13 @@ pub struct IslandPreferences {
     pub in_use: bool,
     /// Reads what other programs tell the user. Off until the user asks for it.
     pub notifications: bool,
+    pub caps_lock: bool,
+    pub brightness: bool,
+    /// A paired device connects.
+    pub bluetooth: bool,
+    pub bluetooth_gone: bool,
+    /// A network is joined or left.
+    pub wifi: bool,
 }
 
 impl Default for IslandPreferences {
@@ -129,6 +136,11 @@ impl Default for IslandPreferences {
             battery: true,
             in_use: true,
             notifications: false,
+            caps_lock: true,
+            brightness: true,
+            bluetooth: true,
+            bluetooth_gone: false,
+            wifi: false,
         }
     }
 }
@@ -466,6 +478,9 @@ mod tests {
         assert_eq!(read.widgets, [Widget::Clock, Widget::Cpu]);
         assert!(!read.island.media && read.island.volume);
         assert!(!read.island.notifications);
+        // A file from before these existed.
+        assert!(read.island.caps_lock && read.island.brightness && read.island.bluetooth);
+        assert!(!read.island.bluetooth_gone && !read.island.wifi);
     }
 
     #[test]
