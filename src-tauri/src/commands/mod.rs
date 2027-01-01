@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 use tauri::{ipc::Response, AppHandle, Manager, State};
 
 use crate::{
+    activity,
     applications::{primary_action, DockSnapshot, LaunchTarget, LauncherApp, PrimaryAction},
     clipboard::{ClipView, Clipboard, Content},
     dock::{refresh_surroundings, window, DockState, OpenWindow, PreferenceSnapshot, Surroundings},
@@ -30,6 +31,7 @@ use crate::{
         watcher::{Hotkey, Watcher},
         wifi,
     },
+    screen_time,
     settings::{self, DockPreferences},
     shelf::{ItemView, Shelf},
     shortcuts,
@@ -117,7 +119,9 @@ pub fn app_icon(
         .identity(&id)
         .or_else(|_| system.tray_app(&id))
         .or_else(|_| system.mixer().app(&id))
-        .or_else(|_| notifications.app(&id))?
+        .or_else(|_| notifications.app(&id))
+        .or_else(|_| screen_time::identity(&app, &id))
+        .or_else(|_| activity::identity(&app, &id))?
         .target;
     Ok(Response::new(icon_worker::icon_png(&target)?))
 }
@@ -262,9 +266,13 @@ pub fn set_preferences(
 
 #[tauri::command(async)]
 pub fn reset_preferences(app: AppHandle) -> Result<PreferenceSnapshot> {
-    change_preferences(&app, ChangeSource::Reset, |_| {
+    change_preferences(&app, ChangeSource::Reset, |now| {
         startup::set_enabled(false)?;
-        Ok(DockPreferences::default())
+        Ok(DockPreferences {
+            // A shorter time would delete what was counted.
+            screen_time_keep: now.screen_time_keep,
+            ..DockPreferences::default()
+        })
     })
 }
 
@@ -331,6 +339,9 @@ pub fn change_preferences(
     }
     if new.tray != old.tray {
         notify_area::set_active(new.tray);
+    }
+    if new.screen_time != old.screen_time {
+        screen_time::set_active(app, new.screen_time);
     }
     if new.weather_place != old.weather_place {
         weather::set_place(app, new.weather_place.as_ref());

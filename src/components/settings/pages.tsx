@@ -19,10 +19,12 @@ import { AppImage } from "../common/AppImage";
 import { HUB_PAGES } from "../hub/tabs";
 import { ShortcutButton } from "../launcher/ShortcutButton";
 import { AppPicker } from "./AppPicker";
+import { BackupSettings } from "./BackupSettings";
 import { Button, Card, RangeRow, Row, Segmented, Switch, SwitchRow } from "./controls";
 import { NotificationRows } from "./NotificationRows";
 import { ReorderList } from "./ReorderList";
 import { DockStyle } from "./DockStyle";
+import { ScreenTimeSettings } from "./ScreenTimeSettings";
 import { WeatherSettings } from "./WeatherSettings";
 
 export function General() {
@@ -491,6 +493,7 @@ export function Widgets() {
         ))}
       </Card>
       <WeatherSettings />
+      <ScreenTimeSettings />
       <Card title="Dynamic Island">
         <SwitchRow
           title="Show the Dynamic Island"
@@ -623,6 +626,7 @@ export function Advanced() {
           onChange={(performanceMode) => change({ performanceMode })}
         />
       </Card>
+      <BackupSettings />
       <Card title="Maintenance">
         <Row title="Log" hint="Warnings and errors, kept on this computer only">
           <Button onClick={() => void attempt(settings.openLog())}>Open log</Button>

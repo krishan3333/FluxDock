@@ -1,6 +1,8 @@
 //! FluxDock: a floating dock that temporarily hides the Windows taskbar.
 
+mod activity;
 mod applications;
+mod backup;
 mod clipboard;
 mod commands;
 mod dock;
@@ -9,6 +11,7 @@ mod files;
 mod island;
 mod notifications;
 mod platform;
+mod screen_time;
 mod settings;
 mod shelf;
 mod shortcuts;
@@ -130,11 +133,22 @@ pub fn run() {
             commands::shortcut_held,
             commands::restart_app,
             commands::quit_app,
+            screen_time::screen_time,
+            screen_time::delete_screen_time,
+            activity::activity,
+            activity::stop_activity,
+            activity::end_program,
+            activity::drives,
+            activity::open_drive,
+            backup::export_backup,
+            backup::choose_backup,
+            backup::restore_backup,
         ])
         .build(tauri::generate_context!())
         .unwrap_or_else(|error| refuse_to_start(&error));
-    app.run(|_, event| {
+    app.run(|app, event| {
         if let RunEvent::Exit = event {
+            screen_time::finish(app);
             platform::notify_area::set_active(false);
             taskbar::set_active(false);
             window::destroy();
@@ -157,6 +171,7 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     log::info!("Starting {}", app.package_info().version);
     std::panic::set_hook(Box::new(|details| log::error!("Crashed: {details}")));
 
+    backup::finish(app)?; // Before anything reads what it may replace.
     let state = DockState::load(&app.path().app_config_dir()?);
     let regions = state.regions.clone();
     app.manage(state);
@@ -170,6 +185,8 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     app.manage(files::Files::default());
     clipboard::start(app, app.state::<DockState>().preferences().clipboard)?;
     todos::start(app)?;
+    app.manage(activity::Activity::default());
+    screen_time::start(app)?; // Before the watcher, which reports to it.
 
     // Watching starts before the window exists so its first snapshot is ready
     // by the time the UI asks for it.
@@ -263,6 +280,7 @@ fn on_shell_event(app: &AppHandle, event: ShellEvent) {
         }
         ShellEvent::Metrics(metrics) => events::metrics(app, metrics),
         ShellEvent::Activated => {
+            screen_time::front_changed(app);
             if app.state::<DockState>().focused.load(Ordering::Relaxed) {
                 events::close_launcher(app);
             }

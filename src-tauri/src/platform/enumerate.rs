@@ -85,7 +85,7 @@ pub(super) fn title(hwnd: HWND) -> String {
     String::from_utf16_lossy(&buffer[..copied.max(0) as usize])
 }
 
-fn class_name(hwnd: HWND) -> String {
+pub(super) fn class_name(hwnd: HWND) -> String {
     let mut buffer = [0u16; 128];
     let copied = unsafe { GetClassNameW(hwnd, &mut buffer) };
     String::from_utf16_lossy(&buffer[..copied.max(0) as usize])

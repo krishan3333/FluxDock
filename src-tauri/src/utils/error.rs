@@ -54,6 +54,9 @@ pub enum Error {
     WeatherOff,
     #[error("Type between 2 and 80 letters")]
     PlaceName,
+    /// In words for the user already.
+    #[error("{0}")]
+    Explained(&'static str),
 }
 
 /// Commands report errors to the UI as plain text.

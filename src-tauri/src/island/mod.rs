@@ -119,6 +119,12 @@ impl Island {
         }
     }
 
+    /// Music or a video is running right now.
+    pub fn is_playing(&self) -> bool {
+        let playing = |media: &Media| media.playback.playing;
+        self.live().media.as_ref().is_some_and(playing)
+    }
+
     pub fn artwork(&self) -> Option<Arc<[u8]>> {
         let live = self.live();
         let artwork = live.media.as_ref()?.track.artwork.as_ref()?;

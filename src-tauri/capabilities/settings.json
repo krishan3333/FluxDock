@@ -24,6 +24,9 @@
     "allow-find-places",
     "allow-open-place",
     "allow-restart-app",
-    "allow-quit-app"
+    "allow-quit-app",
+    "allow-export-backup",
+    "allow-choose-backup",
+    "allow-restore-backup"
   ]
 }

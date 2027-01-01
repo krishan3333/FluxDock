@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use windows::Win32::{
     Foundation::{FILETIME, SYSTEMTIME},
+    System::SystemInformation::GetLocalTime,
     System::Time::{
         SystemTimeToFileTime, TzSpecificLocalTimeToSystemTimeEx, DYNAMIC_TIME_ZONE_INFORMATION,
     },
@@ -19,6 +20,18 @@ pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |time| time.as_millis() as u64)
+}
+
+/// What the user's own clock shows.
+pub fn local() -> LocalTime {
+    let now = unsafe { GetLocalTime() };
+    LocalTime {
+        year: now.wYear,
+        month: now.wMonth,
+        day: now.wDay,
+        hour: now.wHour,
+        minute: now.wMinute,
+    }
 }
 
 /// Milliseconds since 1970, by the time zone the computer is in now. `None`

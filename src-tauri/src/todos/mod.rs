@@ -79,6 +79,11 @@ pub fn start(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
+/// Whether this is a to-do list as it is stored, once decrypted.
+pub fn is_list(data: &[u8]) -> bool {
+    serde_json::from_slice::<List>(data).is_ok()
+}
+
 /// The computer woke up, or its clock was changed.
 pub fn recheck(app: &AppHandle) {
     if let Some(todos) = app.try_state::<Todos>() {
