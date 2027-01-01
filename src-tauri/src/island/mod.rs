@@ -8,14 +8,17 @@ mod timer;
 
 use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 pub use battery::Battery;
-pub use media::{Artwork, Media, MediaAction, MediaView, Playback, Timeline, Track};
+pub use media::{
+    choose, Artwork, Candidate, Media, MediaAction, MediaView, Playback, Repeat, Source, Timeline,
+    Track,
+};
 pub use timer::{TimerAction, TimerView};
 
 use crate::{
@@ -50,6 +53,8 @@ struct Live {
     volume: Option<Volume>,
     microphone_muted: Option<bool>,
     media: Option<Media>,
+    /// Every program with something to play, also the one `media` is from.
+    sources: Vec<Source>,
     battery: Option<Battery>,
     in_use: InUse,
 }
@@ -84,8 +89,8 @@ pub fn start(app: &AppHandle) -> Result<()> {
             audio::chime();
         })?,
         audio: audio::spawn(move |event| with(&on_audio, |island| island.audio(&on_audio, event)))?,
-        media: sessions::spawn(move |media| {
-            with(&on_media, |island| island.media(&on_media, media))
+        media: sessions::spawn(move |media, sources| {
+            with(&on_media, |island| island.media(&on_media, media, sources))
         })?,
     };
     app.manage(island);
@@ -119,10 +124,28 @@ impl Island {
         }
     }
 
+    /// Music or a video is running right now.
+    pub fn is_playing(&self) -> bool {
+        let playing = |media: &Media| media.playback.playing;
+        self.live().media.as_ref().is_some_and(playing)
+    }
+
     pub fn artwork(&self) -> Option<Arc<[u8]>> {
         let live = self.live();
         let artwork = live.media.as_ref()?.track.artwork.as_ref()?;
         Some(artwork.bytes.clone())
+    }
+
+    /// What is playing, and for how long it lasts if that is known.
+    pub fn track(&self) -> Option<(Track, Option<Duration>)> {
+        let live = self.live();
+        let media = live.media.as_ref()?;
+        let duration = media.playback.timeline.map(|line| line.duration);
+        Some((media.track.clone(), duration))
+    }
+
+    pub fn sources(&self) -> Vec<Source> {
+        self.live().sources.clone()
     }
 
     fn audio(&self, app: &AppHandle, event: AudioEvent) {
@@ -141,9 +164,13 @@ impl Island {
         }
     }
 
-    fn media(&self, app: &AppHandle, media: Option<Media>) {
+    fn media(&self, app: &AppHandle, media: Option<Media>, sources: Vec<Source>) {
         let now = Instant::now();
         let mut live = self.live();
+        if live.sources != sources {
+            live.sources = sources;
+            events::media_sources(app);
+        }
         let changed = match (&media, &live.media) {
             (Some(new), Some(old)) => new.differs(old, now),
             (new, old) => new.is_some() != old.is_some(),

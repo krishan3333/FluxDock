@@ -10,8 +10,9 @@ use tauri::{AppHandle, Manager};
 
 use crate::{
     applications::AppIdentity,
-    events,
+    calendar, events,
     island::Battery,
+    news,
     platform::{
         mixer::Mixer,
         network, notify_area, power,
@@ -19,7 +20,7 @@ use crate::{
         user,
     },
     utils::{Error, Result},
-    weather,
+    wallpapers, weather,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,15 +29,20 @@ pub enum Widget {
     Cpu,
     Memory,
     Network,
+    /// How fast data comes and goes.
+    Speed,
     Volume,
+    Microphone,
     Battery,
+    /// What the keyboard types.
+    Language,
     Clock,
     Weather,
 }
 
 impl Widget {
-    /// Volume is left out because the island already shows it, and the weather
-    /// because it uses the internet.
+    /// Volume is left out because the island already shows it, the weather because
+    /// it uses the internet, and the others because few people need them.
     pub const DEFAULT: [Self; 5] = [
         Self::Cpu,
         Self::Memory,
@@ -213,7 +219,10 @@ pub fn start(app: &AppHandle) {
     let app = app.clone();
     thread::spawn(move || {
         let handle = app.clone();
-        if let Err(error) = network::watch(move || refresh_network(&handle)) {
+        if let Err(error) = network::watch(move || {
+            refresh_network(&handle);
+            news::network_changed(&handle);
+        }) {
             log::warn!("Could not watch the network: {error}");
         }
         refresh_network(&app);
@@ -235,6 +244,8 @@ pub fn refresh_network(app: &AppHandle) {
         *known = network;
         if reconnected {
             weather::reconnected(app);
+            calendar::reconnected(app);
+            wallpapers::follow(app);
         }
     }
 }

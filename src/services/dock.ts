@@ -4,16 +4,20 @@ import type {
   Battery,
   Clip,
   ClockFormat,
+  Converting,
   Display,
   DockPreferences,
   DockSnapshot,
   DockState,
   FocusTimer,
   InUse,
+  Language,
   LauncherApp,
   Media,
   Metrics,
   Network,
+  NetworkSpeed,
+  News,
   Notices,
   Place,
   PowerAction,
@@ -23,6 +27,7 @@ import type {
   Screenshot,
   ShelfItem,
   Size,
+  SoonEvent,
   Surroundings,
   SystemPage,
   Todos,
@@ -73,6 +78,8 @@ export const dock = {
 };
 
 interface DockEvents {
+  /** Caps Lock, brightness, Bluetooth and Wi-Fi, as the preferences ask. */
+  "island:news": News;
   "dock:snapshot": DockSnapshot;
   "dock:preferences": PreferenceSnapshot;
   "dock:backdrop": boolean;
@@ -89,6 +96,15 @@ interface DockEvents {
   "dock:files-over": { x: number; y: number };
   /** They were dropped or went elsewhere. */
   "dock:files-left": null;
+  /** They were dropped there, and `finish_drop` waits to hear on what. Physical pixels. */
+  "dock:files-dropped": { ticket: number; x: number; y: number };
+  /** Whether anything is in the Recycle Bin. */
+  "dock:bin": boolean;
+  /** Unread notifications of each application that has any. */
+  "dock:badges": Record<string, number>;
+  /** Only while its widget is on screen, as is the next one. */
+  "gauges:language": Language;
+  "gauges:speed": NetworkSpeed;
   "shelf:items": ShelfItem[];
   /** So many of the files that were just dropped did not fit. */
   "shelf:full": number;
@@ -101,6 +117,12 @@ interface DockEvents {
   /** Another application took the keyboard. */
   "launcher:close": null;
   "launcher:apps": LauncherApp[];
+  /** Other global shortcuts, which the user may set. */
+  "hub:toggle": null;
+  "switcher:next": null;
+  "preview:toggle": null;
+  /** Alt+Shift and a digit from 1 to 9. */
+  "dock:app-number": number;
   /** The clipboard history's global shortcut was pressed. */
   "clipboard:toggle": null;
   "clipboard:clips": Clip[];
@@ -112,6 +134,9 @@ interface DockEvents {
   /** The clock jumped, or its format may have changed. */
   "system:clock": ClockFormat;
   "weather:view": WeatherView;
+  "tools:converting": Converting;
+  /** Another picture is on the desktop. */
+  "wallpapers:changed": null;
   "island:volume": Volume | null;
   "island:microphone": boolean | null;
   "island:media": Media | null;
@@ -123,6 +148,12 @@ interface DockEvents {
   "island:battery": Battery;
   /** Output loudness from 0 to 1, while a visualiser asks for it. */
   "island:level": number;
+  /** Another program began or stopped to play. */
+  "music:sources": null;
+  /** Events were added, changed or removed. */
+  "calendar:changed": null;
+  /** An event begins soon. */
+  "calendar:soon": SoonEvent;
 }
 
 export function on<K extends keyof DockEvents>(

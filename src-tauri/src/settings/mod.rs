@@ -6,15 +6,19 @@ mod shortcut;
 pub mod window;
 
 use std::{
-    fs, io,
+    io,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 use serde::{Deserialize, Serialize};
 
-use crate::applications::AppIdentity;
+use crate::{
+    applications::AppIdentity,
+    utils::files::{self, read_patiently, set_aside},
+};
 
-pub use dock::{DockPreferences, Theme};
+pub use dock::{DockPreferences, DragOut, IslandPreferences, Theme};
 pub use shortcut::Shortcut;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -32,48 +36,50 @@ pub struct Preferences {
 
 pub struct PreferenceStore {
     path: PathBuf,
+    /// Something unreadable is still where this belongs.
+    in_the_way: AtomicBool,
 }
 
 impl PreferenceStore {
     pub fn new(directory: &Path) -> Self {
         Self {
             path: directory.join("preferences.json"),
+            in_the_way: AtomicBool::new(false),
         }
     }
 
     /// Never fails: an unreadable file is set aside and defaults are used, so a
-    /// damaged file cannot stop the dock from starting.
+    /// damaged file cannot stop the dock from starting. It is never written over.
     pub fn load(&self) -> Preferences {
-        let text = match fs::read_to_string(&self.path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Preferences::default(),
+        let read = read_patiently(&self.path).and_then(|data| Ok(serde_json::from_slice(&data)?));
+        match read {
+            Ok(preferences) => return preferences,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => {
-                log::error!("Could not read preferences: {error}");
-                return Preferences::default();
+                log::error!("Preferences could not be read and are set aside: {error}");
+                if let Err(error) = set_aside(&self.path) {
+                    log::error!("Could not set preferences aside: {error}");
+                    self.in_the_way.store(true, Ordering::Relaxed);
+                }
             }
-        };
-        serde_json::from_str(&text).unwrap_or_else(|error| {
-            log::error!("Preferences are damaged and were set aside: {error}");
-            if let Err(error) = fs::rename(&self.path, self.path.with_extension("damaged.json")) {
-                log::error!("Could not set preferences aside: {error}");
-            }
-            Preferences::default()
-        })
+        }
+        Preferences::default()
     }
 
     /// Writes to a temporary file first so a crash cannot truncate the original.
     pub fn save(&self, preferences: &Preferences) -> io::Result<()> {
-        if let Some(directory) = self.path.parent() {
-            fs::create_dir_all(directory)?;
+        if self.in_the_way.load(Ordering::Relaxed) {
+            set_aside(&self.path)?;
+            self.in_the_way.store(false, Ordering::Relaxed);
         }
-        let temporary = self.path.with_extension("tmp");
-        fs::write(&temporary, serde_json::to_vec_pretty(preferences)?)?;
-        fs::rename(&temporary, &self.path)
+        files::replace(&self.path, &serde_json::to_vec_pretty(preferences)?)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::{fs, os::windows::fs::OpenOptionsExt};
+
     use super::*;
     use crate::{applications::LaunchTarget, system::Widget};
 
@@ -123,6 +129,31 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
+    #[test]
+    fn a_file_that_another_program_holds_is_never_written_over() {
+        let (directory, store) = store("held");
+        let path = directory.join("preferences.json");
+        let old = Preferences {
+            recent: vec!["exe:c:\\a.exe".into()],
+            ..Default::default()
+        };
+        store.save(&old).unwrap();
+        // Nobody else may read, write or rename it meanwhile.
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        assert_eq!(store.load(), Preferences::default());
+        assert!(store.save(&Preferences::default()).is_err());
+        drop(held);
+        store.save(&Preferences::default()).unwrap();
+        assert_eq!(store.load(), Preferences::default());
+        fs::rename(directory.join("preferences.damaged.json"), &path).unwrap();
+        assert_eq!(store.load(), old);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
     /// Everything that version stored, and nothing as it was at first.
     #[test]
     fn a_file_from_version_0_1_0_keeps_every_choice() {
@@ -167,7 +198,8 @@ mod tests {
                     let mut places = now["dock"]["places"].clone();
                     for side in ["left", "center", "right"] {
                         let side = places[side].as_array_mut().unwrap();
-                        side.retain(|piece| piece != "weather");
+                        let later = ["weather", "speed", "microphone", "language", "bin"];
+                        side.retain(|piece| !later.iter().any(|later| piece == later));
                     }
                     assert_eq!(&places, value);
                 }

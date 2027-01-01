@@ -72,12 +72,13 @@ export function MenuSeparator() {
 interface MenuItemProps {
   icon?: LucideIcon;
   onSelect: () => void;
+  onKeyDown?: (event: KeyboardEvent) => void;
   /** Makes the item a toggle. */
   checked?: boolean;
   children: ReactNode;
 }
 
-export function MenuItem({ icon: Icon, onSelect, checked, children }: MenuItemProps) {
+export function MenuItem({ icon: Icon, onSelect, onKeyDown, checked, children }: MenuItemProps) {
   return (
     <button
       type="button"
@@ -85,6 +86,7 @@ export function MenuItem({ icon: Icon, onSelect, checked, children }: MenuItemPr
       aria-checked={checked}
       className="flex h-8 w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors duration-100 hover:bg-tint/8 active:bg-tint/12"
       onClick={onSelect}
+      onKeyDown={onKeyDown}
     >
       {Icon && <Icon size={15} strokeWidth={1.75} className="text-ink-muted shrink-0" />}
       <span className="min-w-0 flex-1 truncate">{children}</span>

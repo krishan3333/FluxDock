@@ -23,7 +23,14 @@
     "allow-edit-dock",
     "allow-find-places",
     "allow-open-place",
+    "allow-calendars",
+    "allow-add-calendar",
+    "allow-change-calendar",
+    "allow-remove-calendar",
     "allow-restart-app",
-    "allow-quit-app"
+    "allow-quit-app",
+    "allow-export-backup",
+    "allow-choose-backup",
+    "allow-restore-backup"
   ]
 }

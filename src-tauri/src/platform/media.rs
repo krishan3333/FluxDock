@@ -1,4 +1,4 @@
-//! Follows whatever Windows considers the current media session.
+//! Follows the programs that play something, one of them closely.
 //!
 //! One thread talks to the player. Players can be slow or hang, so every wait
 //! has a limit and nothing else in the dock depends on this thread.
@@ -15,10 +15,13 @@ use std::{
 use windows::{
     core::{RuntimeType, HSTRING},
     Foundation::TypedEventHandler,
-    Media::Control::{
-        GlobalSystemMediaTransportControlsSession as Session,
-        GlobalSystemMediaTransportControlsSessionManager as SessionManager,
-        GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
+    Media::{
+        Control::{
+            GlobalSystemMediaTransportControlsSession as Session,
+            GlobalSystemMediaTransportControlsSessionManager as SessionManager,
+            GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
+        },
+        MediaPlaybackAutoRepeatMode as RepeatMode,
     },
     Storage::Streams::{Buffer, DataReader, InputStreamOptions},
     Win32::Foundation::{ERROR_TIMEOUT, E_BOUNDS},
@@ -27,13 +30,16 @@ use windows_future::IAsyncOperation;
 
 use super::com::ComGuard;
 use crate::{
-    island::{Artwork, Media, MediaAction, Playback, Timeline, Track},
+    island::{
+        choose, Artwork, Candidate, Media, MediaAction, Playback, Repeat, Source, Timeline, Track,
+    },
     utils::Result,
 };
 
 pub(super) const PATIENCE: Duration = Duration::from_secs(3);
 /// A new track causes a burst of events; this merges them.
 const SETTLE: Duration = Duration::from_millis(50);
+const TICKS_PER_MILLISECOND: u64 = 10_000;
 const MAX_ARTWORK_BYTES: u32 = 8 * 1024 * 1024;
 
 /// Seconds between 1601, where Windows starts counting, and 1970.
@@ -41,10 +47,13 @@ const WINDOWS_TO_UNIX_EPOCH: u64 = 11_644_473_600;
 
 #[derive(Clone, Copy)]
 enum Message {
+    /// Programs came or went, or one of them began or stopped to play.
     SessionChanged,
     TrackChanged,
     PlaybackChanged,
     Act(MediaAction),
+    /// The user wants to see this one.
+    Choose(u32),
 }
 
 pub struct MediaSessions(Sender<Message>);
@@ -57,9 +66,15 @@ impl MediaSessions {
     pub fn act(&self, action: MediaAction) {
         let _ = self.0.send(Message::Act(action));
     }
+
+    pub fn choose(&self, key: u32) {
+        let _ = self.0.send(Message::Choose(key));
+    }
 }
 
-pub fn spawn(handler: impl Fn(Option<Media>) + Send + 'static) -> Result<MediaSessions> {
+pub fn spawn(
+    handler: impl Fn(Option<Media>, Vec<Source>) + Send + 'static,
+) -> Result<MediaSessions> {
     let (sender, receiver) = mpsc::channel();
     let callbacks = sender.clone();
     thread::Builder::new().name("media".into()).spawn(move || {
@@ -103,7 +118,7 @@ struct Pending {
 fn run(
     receiver: &Receiver<Message>,
     sender: Sender<Message>,
-    handler: impl Fn(Option<Media>),
+    handler: impl Fn(Option<Media>, Vec<Source>),
 ) -> windows::core::Result<()> {
     let manager = wait(SessionManager::RequestAsync()?)?;
     let changes = sender.clone();
@@ -111,7 +126,13 @@ fn run(
         let _ = changes.send(Message::SessionChanged);
         Ok(())
     }))?;
+    let changes = sender.clone();
+    manager.SessionsChanged(&TypedEventHandler::new(move |_, _| {
+        let _ = changes.send(Message::SessionChanged);
+        Ok(())
+    }))?;
 
+    let mut programs = Programs::default();
     let mut player: Option<Player> = None;
     let mut pending = Pending::default();
     loop {
@@ -125,6 +146,11 @@ fn run(
                     log::warn!("The player did not respond: {error}");
                 }
             }
+            Ok(Message::Choose(key)) => {
+                programs.chosen = Some((key, Instant::now()));
+                pending.session = true;
+                pending.due = Some(Instant::now());
+            }
             Ok(change) => {
                 pending.session |= matches!(change, Message::SessionChanged);
                 pending.track |= matches!(change, Message::TrackChanged);
@@ -135,19 +161,132 @@ fn run(
         }
         if pending.due.is_some_and(|due| due <= Instant::now()) {
             let Pending { session, track, .. } = std::mem::take(&mut pending);
+            let mut another = false;
             if session {
-                let current = manager.GetCurrentSession().ok();
-                // Artwork numbers must not repeat when the player changes.
-                let revision = player.take().map_or(0, |player| player.revision);
-                player = current.and_then(|session| Player::follow(session, &sender, revision));
+                programs.refresh(&manager, &sender);
+                let current = programs.current();
+                another = player.as_ref().map(|player| &player.session) != current.as_ref();
+                if another {
+                    // Artwork numbers must not repeat when the player changes.
+                    let revision = player.take().map_or(0, |player| player.revision);
+                    player = current.and_then(|session| Player::follow(session, &sender, revision));
+                }
             }
             if let Some(player) = &mut player {
-                if session || track {
+                if another || track {
                     player.read_track();
                 }
             }
-            handler(player.as_ref().map(Player::media));
+            handler(player.as_ref().map(Player::media), programs.sources());
         }
+    }
+}
+
+/// A program with something to play, whether it is followed or not.
+struct Program {
+    key: u32,
+    session: Session,
+    app: String,
+    token: i64,
+    playing: bool,
+    since: Instant,
+    preferred: bool,
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        let _ = self.session.RemovePlaybackInfoChanged(self.token);
+    }
+}
+
+#[derive(Default)]
+struct Programs {
+    list: Vec<Program>,
+    last_key: u32,
+    /// By its key, and when.
+    chosen: Option<(u32, Instant)>,
+}
+
+fn is_playing(session: &Session) -> bool {
+    let status = session
+        .GetPlaybackInfo()
+        .and_then(|info| info.PlaybackStatus());
+    status.is_ok_and(|status| status == Status::Playing)
+}
+
+impl Programs {
+    /// Asks Windows for all of them again.
+    fn refresh(&mut self, manager: &SessionManager, sender: &Sender<Message>) {
+        let sessions: Vec<Session> = manager
+            .GetSessions()
+            .map(|sessions| sessions.into_iter().collect())
+            .unwrap_or_default();
+        let preferred = manager.GetCurrentSession().ok();
+        let now = Instant::now();
+        let mut known = std::mem::take(&mut self.list);
+        for session in sessions {
+            let old = known.iter().position(|old| old.session == session);
+            let mut program = match old {
+                Some(index) => known.swap_remove(index),
+                None => {
+                    self.last_key = self.last_key.wrapping_add(1);
+                    let changes = sender.clone();
+                    let token =
+                        session.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| {
+                            let _ = changes.send(Message::SessionChanged);
+                            Ok(())
+                        }));
+                    Program {
+                        key: self.last_key,
+                        app: session
+                            .SourceAppUserModelId()
+                            .map(|id| id.to_string())
+                            .unwrap_or_default(),
+                        token: token.unwrap_or_default(),
+                        session,
+                        playing: false,
+                        since: now,
+                        preferred: false,
+                    }
+                }
+            };
+            let playing = is_playing(&program.session);
+            if playing && !program.playing {
+                program.since = now;
+            }
+            program.playing = playing;
+            program.preferred = preferred.as_ref() == Some(&program.session);
+            self.list.push(program);
+        }
+    }
+
+    fn current_index(&self) -> Option<usize> {
+        let candidate = |program: &Program| Candidate {
+            playing: program.playing,
+            since: program.since,
+            preferred: program.preferred,
+        };
+        let candidates: Vec<Candidate> = self.list.iter().map(candidate).collect();
+        let by_hand = self.chosen.and_then(|(key, at)| {
+            let index = self.list.iter().position(|program| program.key == key)?;
+            Some((index, at))
+        });
+        choose(&candidates, by_hand)
+    }
+
+    fn current(&self) -> Option<Session> {
+        Some(self.list[self.current_index()?].session.clone())
+    }
+
+    fn sources(&self) -> Vec<Source> {
+        let current = self.current_index();
+        let source = |(index, program): (usize, &Program)| Source {
+            key: program.key,
+            app: program.app.clone(),
+            playing: program.playing,
+            current: Some(index) == current,
+        };
+        self.list.iter().enumerate().map(source).collect()
     }
 }
 
@@ -189,10 +328,24 @@ impl Player {
     }
 
     fn act(&self, action: MediaAction) -> windows::core::Result<()> {
+        let session = &self.session;
         wait(match action {
-            MediaAction::Toggle => self.session.TryTogglePlayPauseAsync()?,
-            MediaAction::Next => self.session.TrySkipNextAsync()?,
-            MediaAction::Previous => self.session.TrySkipPreviousAsync()?,
+            MediaAction::Toggle => session.TryTogglePlayPauseAsync()?,
+            MediaAction::Next => session.TrySkipNextAsync()?,
+            MediaAction::Previous => session.TrySkipPreviousAsync()?,
+            MediaAction::Seek(position) => {
+                let line = session.GetTimelineProperties()?;
+                let (start, end) = (line.StartTime()?.Duration, line.EndTime()?.Duration);
+                let ticks = i64::try_from(position.saturating_mul(TICKS_PER_MILLISECOND));
+                let to = start.saturating_add(ticks.unwrap_or(i64::MAX));
+                session.TryChangePlaybackPositionAsync(to.min(end.max(start)))?
+            }
+            MediaAction::Shuffle(on) => session.TryChangeShuffleActiveAsync(on)?,
+            MediaAction::Repeat(repeat) => session.TryChangeAutoRepeatModeAsync(match repeat {
+                Repeat::Off => RepeatMode::None,
+                Repeat::Track => RepeatMode::Track,
+                Repeat::List => RepeatMode::List,
+            })?,
         })
         .map(|_| ())
     }
@@ -250,6 +403,13 @@ impl Player {
         let controls = info.Controls()?;
         let playing = info.PlaybackStatus()? == Status::Playing;
         let rate = info.PlaybackRate().and_then(|rate| rate.Value());
+        // Players that offer these may still not say how they are set.
+        let shuffle = || info.IsShuffleActive().and_then(|on| on.Value()) == Ok(true);
+        let repeat = || match info.AutoRepeatMode().and_then(|mode| mode.Value()) {
+            Ok(RepeatMode::Track) => Repeat::Track,
+            Ok(RepeatMode::List) => Repeat::List,
+            _ => Repeat::Off,
+        };
         Ok(Playback {
             playing,
             can_toggle: controls.IsPlayPauseToggleEnabled()?
@@ -257,6 +417,9 @@ impl Player {
                 || controls.IsPauseEnabled()?,
             can_next: controls.IsNextEnabled()?,
             can_previous: controls.IsPreviousEnabled()?,
+            can_seek: controls.IsPlaybackPositionEnabled()?,
+            shuffle: controls.IsShuffleEnabled()?.then(shuffle),
+            repeat: controls.IsRepeatEnabled()?.then(repeat),
             timeline: self.timeline(rate.unwrap_or(1.0)).ok().flatten(),
         })
     }
@@ -309,6 +472,27 @@ pub(super) fn age_of(ticks: i64) -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only reads, and prints no titles.
+    #[test]
+    #[ignore = "asks the programs of this PC that play something"]
+    fn finds_the_programs_that_play_something() {
+        let (sender, receiver) = mpsc::channel();
+        let sessions = spawn(move |media, sources| {
+            let _ = sender.send((media, sources));
+        })
+        .unwrap();
+        sessions.refresh();
+        let (media, first) = receiver.recv_timeout(PATIENCE * 2).unwrap();
+        sessions.refresh();
+        let (_, second) = receiver.recv_timeout(PATIENCE * 2).unwrap();
+        println!("{first:?} {:?}", media.map(|media| media.playback));
+        // Windows gives the same objects again, so that the keys last.
+        let keys = |sources: &[Source]| sources.iter().map(|one| one.key).collect::<Vec<_>>();
+        assert_eq!(keys(&first), keys(&second));
+        let current = first.iter().filter(|source| source.current).count();
+        assert_eq!(current, first.len().min(1));
+    }
 
     #[test]
     fn unset_and_future_timestamps_have_no_age() {

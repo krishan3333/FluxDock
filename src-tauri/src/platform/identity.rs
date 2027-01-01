@@ -40,7 +40,7 @@ use windows::{
 use super::com::{take_string, ComGuard};
 use crate::applications::{AppIdentity, LaunchTarget};
 
-const EXPLORER: &str = "Microsoft.Windows.Explorer";
+pub(super) const EXPLORER: &str = "Microsoft.Windows.Explorer";
 
 type Clues = (Option<String>, Option<PathBuf>);
 
@@ -155,7 +155,7 @@ pub(super) fn property(item: &IShellItem2, key: &PROPERTYKEY) -> Option<String> 
     unsafe { item.GetString(key) }.ok().and_then(take_string)
 }
 
-fn window_model_id(hwnd: HWND) -> Option<String> {
+pub(super) fn window_model_id(hwnd: HWND) -> Option<String> {
     unsafe {
         let store: IPropertyStore = SHGetPropertyStoreForWindow(hwnd).ok()?;
         let value = store.GetValue(&PKEY_AppUserModel_ID).ok()?;

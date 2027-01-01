@@ -95,6 +95,10 @@ impl Clipboard {
         }
     }
 
+    pub fn content(&self, id: u64) -> Result<Content> {
+        self.live().history.find(id).cloned().ok_or(Error::ClipGone)
+    }
+
     /// Puts it back on the clipboard, as the latest one.
     pub fn copy(&self, app: &AppHandle, id: u64) -> Result<()> {
         // Not held while writing, because other programs may be slow to let go.

@@ -39,18 +39,44 @@ pub struct Display {
 
 /// Every connected display, in the order of their numbers.
 pub fn displays() -> Vec<Display> {
+    let mut displays: Vec<_> = handles().into_iter().filter_map(describe).collect();
+    displays.sort_by_key(|display| display.number);
+    displays
+}
+
+fn handles() -> Vec<HMONITOR> {
     let mut monitors: Vec<HMONITOR> = Vec::new();
-    let mut displays: Vec<_> = unsafe {
+    unsafe {
         let _ = EnumDisplayMonitors(
             None,
             None,
             Some(collect),
             LPARAM(&raw mut monitors as isize),
         );
-        monitors.into_iter().filter_map(describe).collect()
+    }
+    monitors
+}
+
+/// A part of the desktop, as the calls about the screen behind it want it.
+pub(super) struct Monitor {
+    pub handle: HMONITOR,
+    /// Such as `\\.\DISPLAY1`.
+    pub adapter: String,
+    /// The same as of its `Display`.
+    pub id: String,
+}
+
+pub(super) fn monitors() -> Vec<Monitor> {
+    let describe = |handle| {
+        let device = information(handle)?.szDevice;
+        let adapter = text(&device);
+        Some(Monitor {
+            handle,
+            id: device_path(&device).unwrap_or_else(|| adapter.clone()),
+            adapter,
+        })
     };
-    displays.sort_by_key(|display| display.number);
-    displays
+    handles().into_iter().filter_map(describe).collect()
 }
 
 /// The preferred display if it is connected, otherwise the primary one.
@@ -68,13 +94,13 @@ unsafe extern "system" fn collect(
     _: *mut RECT,
     monitors: LPARAM,
 ) -> BOOL {
-    // SAFETY: `displays` passes a pointer to a vector that outlives the call.
+    // SAFETY: `handles` passes a pointer to a vector that outlives the call.
     let monitors = unsafe { &mut *(monitors.0 as *mut Vec<HMONITOR>) };
     monitors.push(monitor);
     true.into()
 }
 
-fn describe(monitor: HMONITOR) -> Option<Display> {
+fn information(monitor: HMONITOR) -> Option<MONITORINFOEXW> {
     let mut info = MONITORINFOEXW {
         monitorInfo: MONITORINFO {
             cbSize: size_of::<MONITORINFOEXW>() as u32,
@@ -82,11 +108,15 @@ fn describe(monitor: HMONITOR) -> Option<Display> {
         },
         ..Default::default()
     };
+    unsafe { GetMonitorInfoW(monitor, (&raw mut info).cast()) }
+        .as_bool()
+        .then_some(info)
+}
+
+fn describe(monitor: HMONITOR) -> Option<Display> {
+    let info = information(monitor)?;
     let (mut dpi, mut dpi_y) = (96, 96);
     unsafe {
-        if !GetMonitorInfoW(monitor, (&raw mut info).cast()).as_bool() {
-            return None;
-        }
         let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
     }
     let adapter = text(&info.szDevice); // Such as \\.\DISPLAY1
@@ -124,7 +154,7 @@ fn device_path(adapter: &[u16]) -> Option<String> {
     Some(text(&device.DeviceID)).filter(|id| found.as_bool() && !id.is_empty())
 }
 
-fn text(buffer: &[u16]) -> String {
+pub(super) fn text(buffer: &[u16]) -> String {
     let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
     String::from_utf16_lossy(&buffer[..end])
 }

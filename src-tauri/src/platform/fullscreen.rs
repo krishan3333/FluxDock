@@ -1,4 +1,4 @@
-//! Detects games, videos and presentations that fill the dock's monitor.
+//! Detects games, videos and presentations that fill a monitor.
 
 use std::mem::size_of;
 
@@ -14,7 +14,10 @@ use windows::Win32::{
     },
 };
 
-use super::enumerate::{is_application, is_ours, is_shell_surface};
+use super::{
+    enumerate::{is_application, is_ours, is_shell_surface},
+    hwnd,
+};
 
 /// Whether something fullscreen covers the monitor the dock is on. `None` when
 /// that cannot be told, such as in the middle of switching windows.
@@ -31,6 +34,22 @@ pub fn covers_monitor_of(dock: HWND) -> Option<bool> {
     // The active window may be on another monitor while a video plays on this
     // one, so what counts is the frontmost application here.
     Some(frontmost_application(monitor).is_some_and(|window| window_fills(window, &area)))
+}
+
+/// Whether this window of another program fills the monitor it is on, whichever
+/// that is.
+pub(super) fn fills_its_monitor(window: HWND) -> bool {
+    if window.is_invalid() || is_ours(window) || is_shell_surface(window) {
+        return false;
+    }
+    let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) };
+    monitor_area(monitor).is_some_and(|area| window_fills(window, &area))
+}
+
+/// Whether the active window, or the one that was active before the dock took the
+/// keyboard (or zero), may be a game. It can be on any monitor.
+pub fn is_in_use(before: i64) -> bool {
+    fills_its_monitor(unsafe { GetForegroundWindow() }) || fills_its_monitor(hwnd(before))
 }
 
 fn monitor_area(monitor: HMONITOR) -> Option<RECT> {

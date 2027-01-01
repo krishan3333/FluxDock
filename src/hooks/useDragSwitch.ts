@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { dock, on } from "../services/dock";
 import { useDockStore } from "../stores/dockStore";
+import { aimAt, land, landingAt } from "../stores/dropStore";
 import { dismissPreview, keepPreview, leavePreview, showPreview } from "../stores/previewStore";
 
 /** Long enough to cross the dock without bringing everything forward. */
@@ -24,7 +25,8 @@ function open(target: HTMLElement) {
 
 /**
  * Holding a file over an icon or a preview brings that window forward, so that the
- * file can be dropped there. Dropped on the dock itself, it goes to the shelf.
+ * file can be dropped there. Dropped on the icon, it opens with that application;
+ * on the Recycle Bin it is deleted, and anywhere else it goes to the shelf.
  */
 export function useDragSwitch() {
   useEffect(() => {
@@ -45,17 +47,23 @@ export function useDragSwitch() {
       if (keeping) keepPreview();
       else leavePreview();
     };
+    const under = (x: number, y: number) => {
+      const scale = window.devicePixelRatio;
+      return document.elementFromPoint(x / scale, y / scale);
+    };
     const leave = () => {
       aim(null);
+      aimAt(null);
       keep(false);
     };
     const stops = [
       on("dock:files-over", ({ x, y }) => {
-        const scale = window.devicePixelRatio;
-        const under = document.elementFromPoint(x / scale, y / scale);
-        aim(under?.closest<HTMLElement>("[data-app], [data-window]") ?? null);
-        keep(!!current || !!under?.closest("[data-previews]"));
+        const element = under(x, y);
+        aim(element?.closest<HTMLElement>("[data-app], [data-window]") ?? null);
+        aimAt(landingAt(element));
+        keep(!!current || !!element?.closest("[data-previews]"));
       }),
+      on("dock:files-dropped", ({ ticket, x, y }) => void land(ticket, landingAt(under(x, y)))),
       on("dock:files-left", leave),
     ];
     return () => {

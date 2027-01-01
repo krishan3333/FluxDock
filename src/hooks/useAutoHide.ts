@@ -6,6 +6,7 @@ import { useIslandStore } from "../stores/islandStore";
 import { useLauncherStore } from "../stores/launcherStore";
 import { usePreviewStore } from "../stores/previewStore";
 import { useShelfStore } from "../stores/shelfStore";
+import { useAttention } from "./useAttention";
 import { ringingTodo, useTodoStore } from "../stores/todoStore";
 
 /** Long enough to come back after overshooting the dock. */
@@ -17,10 +18,10 @@ export function useAutoHide(): boolean {
   const menuOpen = useDockStore((state) => state.menu !== null || state.editing);
   const launcherOpen = useLauncherStore((state) => state.open || state.dockFocused);
   const previewOpen = usePreviewStore((state) => state.preview !== null);
-  const attention = useDockStore((state) => state.apps.some((app) => app.attention));
+  const attention = useAttention();
   const reminding = useTodoStore((state) => ringingTodo(state) !== undefined);
   const expanded = useIslandStore((state) => state.expanded);
-  const noticed = useIslandStore((state) => state.glances.includes("notifications"));
+  const noticed = useIslandStore((state) => state.glances.includes("notifications") || state.glances.includes("event"));
   const receiving = useShelfStore((state) => state.receiving);
   const tucked = useDockStore((state) => state.tucked);
   const [near, setNear] = useState(false);

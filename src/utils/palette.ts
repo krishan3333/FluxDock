@@ -1,6 +1,7 @@
-import type { DockApp, LauncherApp, Place, PowerAction, Screenshot, SystemPage, WebPlace, When } from "../types/ipc";
+import type { DockApp, FoundFile, HubTab, LauncherApp, Place, PowerAction, Screenshot, SystemPage, WebPlace, When } from "../types/ipc";
 import { calculate, formatNumber, tidy } from "./calculate";
 import { convert } from "./convert";
+import { shortFolder } from "./files";
 import { score, search } from "./fuzzy";
 import { todoRows } from "./reminders";
 
@@ -14,6 +15,7 @@ export type Action =
   | { kind: "mute"; muted: boolean }
   | { kind: "awake"; on: boolean }
   | { kind: "power"; action: PowerAction }
+  | { kind: "file"; id: number }
   | { kind: "page"; page: SystemPage }
   | { kind: "place"; place: Place; text: string }
   | { kind: "clipboard" }
@@ -25,6 +27,7 @@ export type Action =
   | { kind: "screenshot"; what: Screenshot }
   | { kind: "showDesktop" }
   | { kind: "editDock" }
+  | { kind: "hub"; tab: HubTab }
   | { kind: "settings" };
 
 export interface Row {
@@ -81,6 +84,45 @@ const page = (name: string, page: SystemPage, also?: string): Command => ({
   action: { kind: "page", page },
 });
 
+export const fileRow = (file: FoundFile): Row => ({
+  id: `file-${file.id}`,
+  title: file.name,
+  detail: shortFolder(file.folder),
+  hint: "Open",
+  appId: `found:${file.id}`,
+  action: { kind: "file", id: file.id },
+});
+
+/** Names an entry. An application can be in several sections. */
+export function keyAt(sections: readonly Section[], index: number): string | null {
+  for (const section of sections) {
+    const entries: readonly { id: string }[] = section.kind === "apps" ? section.apps : section.rows;
+    const entry = entries[index];
+    if (entry) return `${section.title}/${entry.id}`;
+    index -= entries.length;
+  }
+  return null;
+}
+
+/** Where that entry is now, or -1. */
+export function indexOfKey(sections: readonly Section[], key: string): number {
+  let before = 0;
+  for (const section of sections) {
+    const entries: readonly { id: string }[] = section.kind === "apps" ? section.apps : section.rows;
+    const index = entries.findIndex(({ id }) => `${section.title}/${id}` === key);
+    if (index >= 0) return before + index;
+    before += entries.length;
+  }
+  return -1;
+}
+
+/** Files arrive a moment later, so they go below what is there already. */
+export function withFiles(sections: readonly Section[], found: readonly FoundFile[]): Section[] {
+  if (found.length === 0) return [...sections];
+  const files: Section = { kind: "rows", title: "Files", rows: found.map(fileRow) };
+  return [...sections.slice(0, -1), files, ...sections.slice(-1)];
+}
+
 const COMMANDS: readonly Command[] = [
   { name: "Clipboard history", also: "paste copied", action: { kind: "clipboard" } },
   { name: "To-do list", also: "todo list tasks reminders calendar", action: { kind: "todoList" } },
@@ -89,12 +131,22 @@ const COMMANDS: readonly Command[] = [
   { name: "Screenshot of a window", also: "snip window capture snipping tool", hint: "Snipping Tool", action: { kind: "screenshot", what: "window" } },
   { name: "Lock", also: "lock screen", action: { kind: "power", action: "lock" } },
   { name: "Sleep", also: "suspend standby", action: { kind: "power", action: "sleep" } },
+  { name: "Hibernate", also: "suspend", action: { kind: "power", action: "hibernate" } },
+  { name: "Sign out", also: "log off logout", action: { kind: "power", action: "signOut" }, confirm: true },
   { name: "Restart the computer", also: "reboot", action: { kind: "power", action: "restart" }, confirm: true },
   { name: "Shut down the computer", also: "power off turn off", action: { kind: "power", action: "shutDown" }, confirm: true },
   { name: "Show desktop", also: "minimise minimize everything", action: { kind: "showDesktop" } },
   { name: "Task Manager", also: "processes", action: { kind: "page", page: "taskManager" } },
   { name: "Notifications", also: "action center", action: { kind: "page", page: "notifications" } },
   { name: "Quick settings", also: "control center", action: { kind: "page", page: "quickSettings" } },
+  { name: "Quick controls", also: "hub night light dark mode do not disturb", action: { kind: "hub", tab: "controls" } },
+  { name: "Music and lyrics", also: "hub song player lyrics", action: { kind: "hub", tab: "music" } },
+  { name: "Notes", also: "hub note write scratchpad", action: { kind: "hub", tab: "notes" } },
+  { name: "Screen time", also: "hub app usage hours", action: { kind: "hub", tab: "screenTime" } },
+  { name: "Activity", also: "hub processes kill memory disk usage", action: { kind: "hub", tab: "activity" } },
+  { name: "Wallpapers", also: "hub background picture daily", action: { kind: "hub", tab: "wallpapers" } },
+  { name: "Tools", also: "hub convert files colour picker", action: { kind: "hub", tab: "tools" } },
+  { name: "AI assistants", also: "hub chatgpt claude gemini copilot", action: { kind: "hub", tab: "ai" } },
   { name: "Edit dock", also: "arrange move widgets", action: { kind: "editDock" } },
   { name: "FluxDock settings", also: "dock preferences", action: { kind: "settings" } },
   page("Display", "display", "screen resolution brightness scale monitor"),

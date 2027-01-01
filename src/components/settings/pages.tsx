@@ -1,9 +1,8 @@
 import { Check, Image, Pipette, X } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useMemo, useState } from "react";
 import { dock } from "../../services/dock";
 import { settings } from "../../services/settings";
 import { useDockStore } from "../../stores/dockStore";
-import { useLauncherStore } from "../../stores/launcherStore";
 import {
   attempt,
   resetSettings,
@@ -16,18 +15,40 @@ import { showPiece } from "../../utils/places";
 import { WIDGETS } from "../../utils/widgets";
 import { hasBackground } from "../../utils/appearance";
 import { AppImage } from "../common/AppImage";
+import { HUB_PAGES } from "../hub/tabs";
 import { ShortcutButton } from "../launcher/ShortcutButton";
 import { AppPicker } from "./AppPicker";
+import { BackupSettings } from "./BackupSettings";
 import { Button, Card, RangeRow, Row, Segmented, Switch, SwitchRow } from "./controls";
 import { NotificationRows } from "./NotificationRows";
 import { ReorderList } from "./ReorderList";
+import { AttentionRow, IconSettings, PartRows, ShelfSettings } from "./DockExtras";
 import { DockStyle } from "./DockStyle";
+import { ScreenTimeSettings } from "./ScreenTimeSettings";
+import { CalendarSettings } from "./CalendarSettings";
+import { MusicSettings } from "./MusicSettings";
+import { WallpaperSettings } from "./WallpaperSettings";
 import { WeatherSettings } from "./WeatherSettings";
+
+interface ShortcutRowProps {
+  name: ComponentProps<typeof ShortcutButton>["name"];
+  title: string;
+  hint?: string;
+}
+
+/** Says beside the shortcut itself why new keys were refused. */
+function ShortcutRow({ name, title, hint }: ShortcutRowProps) {
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <Row title={title} hint={problem ?? hint}>
+      <ShortcutButton name={name} onProblem={setProblem} />
+    </Row>
+  );
+}
 
 export function General() {
   const [preferences, change] = usePreferences();
   const launchOnStartup = useSettingsStore((state) => state.launchOnStartup);
-  const problem = useLauncherStore((state) => state.problem);
   const displays = useDockStore((state) => state.displays);
   const current = displays.find((display) => display.current);
   return (
@@ -40,6 +61,7 @@ export function General() {
           checked={preferences.autoHide}
           onChange={(autoHide) => change({ autoHide })}
         />
+        <AttentionRow />
         <SwitchRow
           title="Always on top"
           checked={preferences.alwaysOnTop}
@@ -80,9 +102,7 @@ export function General() {
         )}
       </Card>
       <Card title="Launcher">
-        <Row title="Keyboard shortcut" hint={problem ?? "Click it, then press the new keys"}>
-          <ShortcutButton />
-        </Row>
+        <ShortcutRow name="launcherShortcut" title="Keyboard shortcut" hint="Click it, then press the new keys" />
         <SwitchRow
           title="Show the launcher button"
           checked={preferences.launcherButton}
@@ -101,6 +121,61 @@ export function General() {
             onChange={(webSearch) => change({ webSearch })}
           />
         </Row>
+        <SwitchRow
+          title="Show recent files"
+          hint="From the list Windows keeps itself"
+          checked={preferences.recentFiles}
+          onChange={(recentFiles) => change({ recentFiles })}
+        />
+      </Card>
+      <Card title="More shortcuts">
+        <ShortcutRow
+          name="switcherShortcut"
+          title="Switch windows"
+          hint="Hold the first key and press the other again for the next window"
+        />
+        <ShortcutRow
+          name="previewShortcut"
+          title="Preview a file"
+          hint="Shows the file that is selected in File Explorer"
+        />
+        <ShortcutRow name="hubShortcut" title="Open the hub" />
+        <SwitchRow
+          title="Open dock apps with Alt+Shift+1 to 9"
+          hint="In the order of the dock"
+          checked={preferences.appNumbers}
+          onChange={(appNumbers) => change({ appNumbers })}
+        />
+      </Card>
+      <Card title="Hub">
+        <div role="group" aria-label="Pages of the hub" className="flex flex-wrap gap-2 px-4 py-3.5">
+          {HUB_PAGES.map(({ tab, name, icon: Icon }) => {
+            const shown = !preferences.hiddenTabs.includes(tab);
+            return (
+              <button
+                key={tab}
+                type="button"
+                role="switch"
+                aria-checked={shown}
+                // One page has to stay.
+                disabled={shown && preferences.hiddenTabs.length === HUB_PAGES.length - 1}
+                className={`flex h-8 items-center gap-2 rounded-full px-3 text-[12px] transition-colors duration-150 ${
+                  shown ? "bg-accent text-on-accent font-semibold" : "text-ink-muted hover:text-ink bg-tint/8"
+                }`}
+                onClick={() =>
+                  change({
+                    hiddenTabs: shown
+                      ? [...preferences.hiddenTabs, tab]
+                      : preferences.hiddenTabs.filter((other) => other !== tab),
+                  })
+                }
+              >
+                <Icon size={14} strokeWidth={2} />
+                {name}
+              </button>
+            );
+          })}
+        </div>
       </Card>
       <Card title="Clipboard history">
         <SwitchRow
@@ -110,11 +185,10 @@ export function General() {
           onChange={(clipboard) => change({ clipboard })}
         />
         {preferences.clipboard && (
-          <Row title="Keyboard shortcut" hint="Click it, then press the new keys">
-            <ShortcutButton name="clipboardShortcut" />
-          </Row>
+          <ShortcutRow name="clipboardShortcut" title="Keyboard shortcut" hint="Click it, then press the new keys" />
         )}
       </Card>
+      <ShelfSettings />
     </>
   );
 }
@@ -386,6 +460,15 @@ const ISLAND_PARTS: { part: keyof IslandPreferences; title: string; hint?: strin
   { part: "inUse", title: "Programs using the microphone or camera" },
   { part: "microphone", title: "Microphone muted or on" },
   { part: "battery", title: "Charger and low battery" },
+  { part: "brightness", title: "Brightness changes" },
+  {
+    part: "capsLock",
+    title: "Caps Lock on or off",
+    hint: "Every other key is ignored, and none is looked at while a window fills its screen",
+  },
+  { part: "bluetooth", title: "Bluetooth devices that connect" },
+  { part: "bluetoothGone", title: "Bluetooth devices that disconnect" },
+  { part: "wifi", title: "Wi-Fi networks joined or left" },
 ];
 
 export function Widgets() {
@@ -419,6 +502,7 @@ export function Widgets() {
           checked={tray}
           onChange={(tray) => change({ tray })}
         />
+        <PartRows />
       </Card>
       <Card title="Widgets, from left to right">
         {widgets.length > 0 && (
@@ -437,16 +521,21 @@ export function Widgets() {
         ))}
       </Card>
       <WeatherSettings />
+      <ScreenTimeSettings />
+      <CalendarSettings />
+      <MusicSettings />
+      <WallpaperSettings />
       <Card title="Dynamic Island">
         <SwitchRow
           title="Show the Dynamic Island"
           checked={island.enabled}
           onChange={(enabled) => change({ island: { ...island, enabled } })}
         />
-        {ISLAND_PARTS.map(({ part, title }) => (
+        {ISLAND_PARTS.map(({ part, title, hint }) => (
           <SwitchRow
             key={part}
             title={title}
+            hint={hint}
             checked={island[part]}
             disabled={!island.enabled}
             onChange={(shown) => change({ island: { ...island, [part]: shown } })}
@@ -510,6 +599,7 @@ export function Applications() {
           onChange={(groupWindows) => change({ groupWindows })}
         />
       </Card>
+      <IconSettings />
       <Card title="Hidden from the dock">
         {hidden.map(({ id, name }) => (
           <div key={id} className="flex h-12 items-center gap-2 pr-4 pl-4">
@@ -569,6 +659,7 @@ export function Advanced() {
           onChange={(performanceMode) => change({ performanceMode })}
         />
       </Card>
+      <BackupSettings />
       <Card title="Maintenance">
         <Row title="Log" hint="Warnings and errors, kept on this computer only">
           <Button onClick={() => void attempt(settings.openLog())}>Open log</Button>

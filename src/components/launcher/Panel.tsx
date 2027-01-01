@@ -1,6 +1,6 @@
 import { Search } from "lucide-react";
 import { motion, useIsPresent } from "motion/react";
-import { type InputHTMLAttributes, type KeyboardEvent, type ReactNode, useLayoutEffect, useRef } from "react";
+import { type InputHTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMotionTokens } from "../../hooks/useShape";
 import { refreshRegions, trackRegion } from "../../services/regions";
 import { useDockStore } from "../../stores/dockStore";
@@ -11,31 +11,53 @@ const RADIUS = 20;
 
 /** Above the dock, wherever that is. */
 const PLACES = {
-  left: { left: 12 },
-  center: { left: `calc(50% - ${WIDTH / 2}px)` },
-  right: { right: 12 },
+  left: () => ({ left: 12 }),
+  center: (width: number) => ({ left: `max(12px, calc(50% - ${width / 2}px))` }),
+  right: () => ({ right: 12 }),
 };
 
 interface PanelProps {
   label: string;
+  width?: number;
+  height?: number;
+  /** In the middle of the screen, wherever the dock is. */
+  centered?: boolean;
   onKeyDown: (event: KeyboardEvent) => void;
   children: ReactNode;
 }
 
 /** The large window above the dock that takes the keyboard. */
-export function Panel({ label, onKeyDown, children }: PanelProps) {
+export function Panel({ label, width = WIDTH, height = HEIGHT, centered, onKeyDown, children }: PanelProps) {
   const element = useRef<HTMLElement>(null);
   const isPresent = useIsPresent();
   const { fade } = useMotionTokens();
   // Above its button when that is at the edge of the screen.
   const alignment = useDockStore(({ preferences: { places, alignment } }) =>
-    places.left.includes("launcher") ? "left" : places.right.includes("launcher") ? "right" : alignment,
+    centered ? "center" : places.left.includes("launcher") ? "left" : places.right.includes("launcher") ? "right" : alignment,
   );
+
+  // Windows' blur cannot fade, so the panel is solid while it comes and goes and
+  // turns to glass in between.
+  const [settled, setSettled] = useState(false);
+  const canBlur = useDockStore((state) => state.nativeBackdrop);
+  const glass = settled && isPresent && canBlur;
 
   // Stops accepting the mouse as soon as it begins to close.
   useLayoutEffect(() => {
     if (!isPresent || !element.current) return;
-    return trackRegion(element.current, { radius: RADIUS, blur: false });
+    return trackRegion(element.current, { radius: RADIUS, blur: glass });
+  }, [isPresent, glass]);
+
+  // A button that is gone after it was used leaves the keyboard with nobody.
+  // Its keys are still meant for this panel.
+  useEffect(() => {
+    if (!isPresent) return;
+    const passOn = (event: globalThis.KeyboardEvent) => {
+      if (event.target !== document.body || event.defaultPrevented) return;
+      if (!element.current?.dispatchEvent(new globalThis.KeyboardEvent("keydown", event))) event.preventDefault();
+    };
+    window.addEventListener("keydown", passOn);
+    return () => window.removeEventListener("keydown", passOn);
   }, [isPresent]);
 
   return (
@@ -44,11 +66,13 @@ export function Panel({ label, onKeyDown, children }: PanelProps) {
       role="dialog"
       aria-label={label}
       data-launcher
-      className="menu fixed z-20 flex flex-col overflow-hidden"
+      data-glass={glass || undefined}
+      className="menu panel fixed z-20 flex flex-col overflow-hidden"
       style={{
-        ...PLACES[alignment],
-        width: WIDTH,
-        height: HEIGHT,
+        ...PLACES[alignment](width),
+        width,
+        maxWidth: "calc(100% - 24px)",
+        height,
         maxHeight: "calc(100% - var(--dock-top) - 24px)",
         bottom: "calc(var(--dock-top) + 12px)",
         borderRadius: RADIUS,
@@ -57,7 +81,10 @@ export function Panel({ label, onKeyDown, children }: PanelProps) {
       initial={{ opacity: 0, scale: 0.96, y: 18 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.98, y: 10, transition: fade }}
-      onAnimationComplete={refreshRegions}
+      onAnimationComplete={() => {
+        refreshRegions();
+        setSettled(true);
+      }}
       onKeyDown={onKeyDown}
     >
       {children}

@@ -5,9 +5,14 @@ use serde_json::{Map, Value};
 
 use super::places::Places;
 use crate::{
+    assistants::Assistant,
+    screen_time::KeepTime,
     system::Widget,
+    wallpapers::Section,
     weather::{TemperatureUnit, WeatherPlace},
 };
+
+const MOST_COLORS: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,6 +66,47 @@ pub enum WebSearch {
     DuckDuckGo,
 }
 
+/// A page of the hub, the large panel with everything that is not on the dock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HubTab {
+    Controls,
+    Music,
+    Notes,
+    ScreenTime,
+    Activity,
+    Wallpapers,
+    Tools,
+    Ai,
+}
+
+/// What the middle mouse button does to an application.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MiddleClick {
+    NewWindow,
+    Close,
+}
+
+/// What an auto-hiding dock does when an application asks for the user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OnAttention {
+    /// Comes out for a few seconds.
+    Briefly,
+    /// Stays out until the user has looked at the application.
+    UntilSeen,
+    StayHidden,
+}
+
+/// What becomes of a file that is dragged from the shelf into a folder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DragOut {
+    Copy,
+    Move,
+}
+
 /// What the Dynamic Island shows by itself. Clicking it always shows everything.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -74,6 +120,15 @@ pub struct IslandPreferences {
     pub in_use: bool,
     /// Reads what other programs tell the user. Off until the user asks for it.
     pub notifications: bool,
+    /// Windows tells of it only to who listens to the keyboard. Off until the user
+    /// asks for it, and never during a game.
+    pub caps_lock: bool,
+    pub brightness: bool,
+    /// A paired device connects.
+    pub bluetooth: bool,
+    pub bluetooth_gone: bool,
+    /// A network is joined or left.
+    pub wifi: bool,
 }
 
 impl Default for IslandPreferences {
@@ -86,6 +141,11 @@ impl Default for IslandPreferences {
             battery: true,
             in_use: true,
             notifications: false,
+            caps_lock: false,
+            brightness: true,
+            bluetooth: true,
+            bluetooth_gone: false,
+            wifi: false,
         }
     }
 }
@@ -97,6 +157,7 @@ pub struct DockPreferences {
     pub always_on_top: bool,
     /// Slides out of the way until the pointer reaches the bottom edge.
     pub auto_hide: bool,
+    pub on_attention: OnAttention,
     pub hide_in_fullscreen: bool,
     pub alignment: Alignment,
     /// The display the dock is on; `None` means the primary one.
@@ -108,6 +169,17 @@ pub struct DockPreferences {
     pub clipboard: bool,
     /// Opens the clipboard history while that is on.
     pub clipboard_shortcut: String,
+    /// These do nothing, and take no keys from other programs, while empty.
+    pub hub_shortcut: String,
+    pub switcher_shortcut: String,
+    pub preview_shortcut: String,
+    /// Alt+Shift+1 to 9 open the applications in the dock.
+    pub app_numbers: bool,
+    /// The launcher lists files that were opened lately, as Windows keeps them.
+    pub recent_files: bool,
+    pub shelf_drag: DragOut,
+    /// Keeps the list of the shelf, encrypted, until the next start.
+    pub remember_shelf: bool,
     /// The last duration chosen for the focus timer.
     pub timer_minutes: u32,
 
@@ -149,11 +221,36 @@ pub struct DockPreferences {
     pub island: IslandPreferences,
     /// Programs that run in the background.
     pub tray: bool,
+    /// Windows' Recycle Bin.
+    pub bin: bool,
+    /// A thin button at the very end that shows the desktop.
+    pub desktop_corner: bool,
     /// `widgets` always has the same order as this.
     pub places: Places,
     /// Where to show the weather for. Nothing is asked for while this is `None`.
     pub weather_place: Option<WeatherPlace>,
     pub temperature_unit: TemperatureUnit,
+    /// Hidden rather than shown, so that pages of later versions appear by themselves.
+    pub hidden_tabs: Vec<HubTab>,
+    /// Counts how long each application is used. Off until the user asks for it.
+    pub screen_time: bool,
+    pub screen_time_keep: KeepTime,
+    /// Asks LRCLIB for the words of what plays. Off until the user wants them.
+    pub lyrics: bool,
+    /// Shows the line being sung in the island, while `lyrics` is on.
+    pub lyrics_on_island: bool,
+    /// Tells of events ten minutes before they begin.
+    pub calendar_reminders: bool,
+    /// Assistants that were moved come first, in this order.
+    pub assistant_order: Vec<Assistant>,
+    pub hidden_assistants: Vec<Assistant>,
+
+    /// Asks a few services for pictures. Off until the user turns it on.
+    pub online_wallpapers: bool,
+    /// The section a new wallpaper comes from every day, while the above is on.
+    pub daily_wallpaper: Option<Section>,
+    /// Colours picked from the screen, latest first, written like `#a78bfa`.
+    pub recent_colors: Vec<String>,
 
     // Applications
     pub launcher_button: bool,
@@ -161,6 +258,11 @@ pub struct DockPreferences {
     pub running_apps: bool,
     /// One icon per application rather than one per window.
     pub group_windows: bool,
+    /// Counts unread notifications on the icons, once those may be read.
+    pub badges: bool,
+    pub middle_click: MiddleClick,
+    /// Recent files and tasks in the menu of an application.
+    pub jump_lists: bool,
 
     // Advanced
     pub performance_mode: bool,
@@ -171,6 +273,7 @@ impl Default for DockPreferences {
         Self {
             always_on_top: true,
             auto_hide: false,
+            on_attention: OnAttention::Briefly,
             hide_in_fullscreen: true,
             alignment: Alignment::Center,
             display: None,
@@ -178,6 +281,13 @@ impl Default for DockPreferences {
             web_search: WebSearch::Google,
             clipboard: false,
             clipboard_shortcut: "Alt+Shift+V".into(),
+            hub_shortcut: String::new(),
+            switcher_shortcut: String::new(),
+            preview_shortcut: String::new(),
+            app_numbers: false,
+            recent_files: true,
+            shelf_drag: DragOut::Copy,
+            remember_shelf: false,
             timer_minutes: 25,
             theme: Theme::System,
             accent_source: AccentSource::Custom,
@@ -204,12 +314,28 @@ impl Default for DockPreferences {
             widgets: Widget::DEFAULT.into(),
             island: IslandPreferences::default(),
             tray: true,
+            bin: false,
+            desktop_corner: false,
             places: Places::default(),
             weather_place: None,
             temperature_unit: TemperatureUnit::Region,
+            hidden_tabs: Vec::new(),
+            screen_time: false,
+            screen_time_keep: KeepTime::TwoWeeks,
+            lyrics: false,
+            lyrics_on_island: false,
+            calendar_reminders: true,
+            assistant_order: Vec::new(),
+            hidden_assistants: Vec::new(),
+            online_wallpapers: false,
+            daily_wallpaper: None,
+            recent_colors: Vec::new(),
             launcher_button: true,
             running_apps: true,
             group_windows: true,
+            badges: true,
+            middle_click: MiddleClick::NewWindow,
+            jump_lists: true,
             performance_mode: false,
         }
     }
@@ -264,7 +390,17 @@ impl DockPreferences {
             seen.push(*widget);
             new
         });
+        for list in [&mut self.assistant_order, &mut self.hidden_assistants] {
+            let mut seen = Vec::new();
+            list.retain(|assistant| {
+                let new = !seen.contains(assistant);
+                seen.push(*assistant);
+                new
+            });
+        }
         self.places.tidy();
+        self.recent_colors.retain(|color| is_color(color));
+        self.recent_colors.truncate(MOST_COLORS);
         self.weather_place = self.weather_place.and_then(WeatherPlace::checked);
         self
     }
@@ -359,6 +495,9 @@ mod tests {
         assert_eq!(read.widgets, [Widget::Clock, Widget::Cpu]);
         assert!(!read.island.media && read.island.volume);
         assert!(!read.island.notifications);
+        // A file from before these existed.
+        assert!(read.island.brightness && read.island.bluetooth);
+        assert!(!read.island.caps_lock && !read.island.bluetooth_gone && !read.island.wifi);
     }
 
     #[test]
@@ -408,7 +547,7 @@ mod tests {
         let old = lenient(json!({ "widgets": ["clock", "cpu"] })).unwrap();
         let stored = |dock: &DockPreferences| serde_json::to_value(&dock.places).unwrap();
         assert_eq!(stored(&old)["center"][0], "clock");
-        assert_eq!(stored(&old)["center"][5], "cpu");
+        assert_eq!(stored(&old)["center"][8], "cpu");
 
         let moved = old
             .with(fields(json!({ "places": {
@@ -453,8 +592,9 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&read.places).unwrap(),
             json!({
-                "left": ["volume"],
-                "center": ["cpu", "memory", "network", "battery", "island", "launcher", "apps", "tray"],
+                "left": ["volume", "microphone"],
+                "center": ["cpu", "memory", "network", "speed", "battery", "language", "island",
+                    "launcher", "apps", "tray", "bin"],
                 "right": ["clock", "weather", "controls"],
             })
         );
@@ -495,6 +635,42 @@ mod tests {
             .with(fields(json!({ "weatherPlace": null })))
             .unwrap();
         assert_eq!(gone.weather_place, None);
+    }
+
+    #[test]
+    fn screen_time_is_off_and_short_until_asked_for() {
+        let read = |value| lenient(value).unwrap();
+        for old in [json!({}), json!({ "screenTimeKeep": "forever" })] {
+            let preferences = read(old);
+            assert!(!preferences.screen_time);
+            assert_eq!(preferences.screen_time_keep, KeepTime::TwoWeeks);
+        }
+        let chosen = read(json!({ "screenTime": true, "screenTimeKeep": "twoYears" }));
+        assert!(chosen.screen_time);
+        assert_eq!(chosen.screen_time_keep, KeepTime::TwoYears);
+    }
+
+    #[test]
+    fn assistants_are_listed_once_and_lyrics_stay_off() {
+        let stored =
+            json!({ "assistantOrder": ["grok", "claude", "grok"], "lyricsOnIsland": true });
+        let read = lenient(stored).unwrap();
+        assert_eq!(read.assistant_order, [Assistant::Grok, Assistant::Claude]);
+        assert!(read.lyrics_on_island && !read.lyrics);
+        // One this version does not know costs the order, and nothing else.
+        let read = lenient(json!({ "assistantOrder": ["new"], "lyrics": true })).unwrap();
+        assert!(read.assistant_order.is_empty() && read.lyrics);
+    }
+
+    #[test]
+    fn no_wallpaper_comes_from_the_internet_until_asked_for() {
+        let fresh = DockPreferences::default();
+        assert!(!fresh.online_wallpapers && fresh.daily_wallpaper.is_none());
+        let read = lenient(json!({ "onlineWallpapers": true, "dailyWallpaper": "gone",
+            "recentColors": ["#aabbcc", "red", "#AABBCC"] }))
+        .unwrap();
+        assert!(read.online_wallpapers && read.daily_wallpaper.is_none());
+        assert_eq!(read.recent_colors, ["#aabbcc", "#AABBCC"]);
     }
 
     #[test]

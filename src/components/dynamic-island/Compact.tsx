@@ -1,12 +1,21 @@
-import { BellOff, BellRing, Camera, Coffee, Mic, MicOff, Pause, Play } from "lucide-react";
+import { BellOff, BellRing, CalendarClock, Camera, Coffee, Mic, MicOff, Pause, Play } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCountdown } from "../../hooks/useCountdown";
-import { useIslandStore } from "../../stores/islandStore";
+import { useOnScreen } from "../../hooks/useAutoHide";
+import { useClock } from "../../hooks/useClock";
+import { useDockStore } from "../../stores/dockStore";
+import { dismissEvent, useIslandStore } from "../../stores/islandStore";
+import { useCurrentLine, useLyrics } from "../../stores/lyricsStore";
+import { useSystemStore } from "../../stores/systemStore";
+import { colourOf, describeSoon } from "../../utils/events";
+import type { LyricsLine } from "../../types/ipc";
 import { describeNotice, describeUse, type IslandMode, timerIsActive } from "../../utils/island";
 import { IconButton } from "../common/IconButton";
 import { Slider } from "../common/Slider";
 import { Artwork } from "./Artwork";
+import { Cover } from "./Cover";
 import { batteryIcon, volumeIcon } from "./icons";
+import { BluetoothGoneView, BluetoothView, BrightnessView, CapsLockView, WifiView } from "./NewsViews";
 import { NoticeImage, NoticeText } from "./Notices";
 import { Reminder, useReminderLabel } from "./Reminder";
 import { TimerRing } from "./TimerRing";
@@ -17,9 +26,15 @@ export type CompactMode = Exclude<IslandMode, "expanded">;
 const VIEWS: Record<CompactMode, () => ReactNode> = {
   idle: IdleView,
   volume: VolumeView,
+  brightness: BrightnessView,
+  capsLock: CapsLockView,
+  bluetooth: BluetoothView,
+  bluetoothGone: BluetoothGoneView,
+  wifi: WifiView,
   inUse: InUseView,
   microphone: MicrophoneView,
   battery: BatteryView,
+  event: EventView,
   notifications: NoticeView,
   reminder: ReminderView,
   finished: FinishedView,
@@ -36,7 +51,7 @@ export function Compact({ mode }: { mode: CompactMode }) {
  * A pill that is one large button. Controls inside it opt back in to the
  * pointer, because buttons cannot be nested.
  */
-function Pill({ label, onClick, children }: { label: string; onClick?: () => void; children: ReactNode }) {
+export function Pill({ label, onClick, children }: { label: string; onClick?: () => void; children: ReactNode }) {
   const setExpanded = useIslandStore((state) => state.setExpanded);
   return (
     <>
@@ -150,6 +165,30 @@ function NoticeView() {
   );
 }
 
+/** A click opens the calendar it is in. */
+function EventView() {
+  const soon = useIslandStore((state) => state.soon);
+  const region = useSystemStore((state) => state.region);
+  const now = useClock();
+  if (!soon) return null;
+  const about = [describeSoon(soon.start, now, region), soon.more > 0 && `${soon.more} more`].filter(Boolean).join(" · ");
+  const open = () => {
+    dismissEvent();
+    const clock = document.querySelector('[data-widget="clock"]')?.getBoundingClientRect();
+    const anchor = clock ? clock.left + clock.width / 2 : window.innerWidth / 2;
+    useDockStore.getState().openMenu({ kind: "card", card: "clock", anchor });
+  };
+  return (
+    <Pill label={`${soon.title}, ${about}. Open the calendar`} onClick={open}>
+      <CalendarClock size={18} strokeWidth={1.75} className="shrink-0" style={{ color: colourOf(soon.colour) }} />
+      <div role="alert" className="min-w-0 flex-1">
+        <div className="truncate">{soon.title}</div>
+        <div className="text-ink-muted truncate text-[11px] tabular-nums">{about}</div>
+      </div>
+    </Pill>
+  );
+}
+
 function ReminderView() {
   return (
     <Pill label={useReminderLabel()}>
@@ -179,13 +218,17 @@ function MediaView() {
       <Artwork size={36} radius={12} />
       <div className="min-w-0 flex-1">
         <div className="truncate">{title}</div>
-        {media.artist && <div className="text-ink-muted truncate text-[11px]">{media.artist}</div>}
+        <Cover>
+          <UnderTitle artist={media.artist} />
+        </Cover>
       </div>
       {hasTimer && <Countdown size={22} />}
       {/* The level gives way to a button when the pointer is on the island. */}
       <div className="grid size-8 shrink-0 place-items-center">
         <div className="col-start-1 row-start-1 transition-opacity duration-150 group-hover/island:opacity-0">
-          <Visualizer playing={media.playing} />
+          <Cover>
+            <Visualizer playing={media.playing} />
+          </Cover>
         </div>
         <div className="col-start-1 row-start-1 opacity-0 transition-opacity duration-150 group-hover/island:opacity-100 focus-within:opacity-100">
           <IconButton
@@ -201,6 +244,23 @@ function MediaView() {
     </Pill>
   );
 }
+
+/** The artist, or what they sing right now if the user wants to read along. */
+function UnderTitle({ artist }: { artist: string }) {
+  const wanted = useDockStore(({ preferences }) => preferences.lyrics && preferences.lyricsOnIsland);
+  const onScreen = useOnScreen();
+  const { lines } = useLyrics(wanted && onScreen);
+  const line = useCurrentLine(wanted ? lines : NO_LINES);
+  const sung = wanted && lines[line]?.text;
+  if (!sung) return artist && <div className="text-ink-muted truncate text-[11px]">{artist}</div>;
+  return (
+    <div key={line} className="tile-enter text-accent truncate text-[11px]">
+      {sung}
+    </div>
+  );
+}
+
+const NO_LINES: LyricsLine[] = [];
 
 function TimerView() {
   return (

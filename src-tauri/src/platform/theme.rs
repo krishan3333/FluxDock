@@ -26,7 +26,8 @@ use super::{
 };
 use crate::utils::{color, Result};
 
-const PERSONALIZE: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+pub(super) const PERSONALIZE: &str =
+    "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 /// Enough to judge colours by.
 const SAMPLE_PX: u32 = 72;
 

@@ -12,10 +12,11 @@ use tauri::{
 
 use super::{DockState, Visibility};
 use crate::{
-    events, notifications,
+    calendar, events, notifications,
     platform::{
         actions,
         backdrop::Backdrop,
+        drag_source,
         hit_test::Region,
         notice, screen, theme,
         thumbnails::{Preview, Previews},
@@ -30,7 +31,7 @@ const LABEL: &str = "dock";
 
 /// Leaves room above the capsules for menus, previews and the launcher. The
 /// rest of the window is transparent and passes clicks through.
-const CANVAS_HEIGHT: f64 = 640.0;
+const CANVAS_HEIGHT: f64 = 720.0;
 
 /// Failing twice within this time means that starting over does not help.
 const FAILURE_WINDOW: Duration = Duration::from_secs(60);
@@ -164,6 +165,15 @@ fn on_main(app: &AppHandle, action: impl FnOnce(&AppHandle, &WebviewWindow) + Se
     }
 }
 
+/// Gives the window to something that has to run on its thread.
+pub fn with_handle(app: &AppHandle, action: impl FnOnce(i64) + Send + 'static) {
+    on_main(app, |_, window| {
+        if let Ok(window) = window.hwnd() {
+            action(window.0 as isize as i64);
+        }
+    });
+}
+
 /// Fills the bottom of the chosen display.
 fn place(app: &AppHandle, window: &WebviewWindow) -> Result<()> {
     let displays = screen::displays();
@@ -235,6 +245,7 @@ pub fn change_visibility(app: &AppHandle, edit: impl FnOnce(&mut Visibility) + S
     on_main(app, move |app, window| {
         let visible = app.state::<DockState>().change_visibility(edit);
         notifications::refresh(app);
+        crate::news::refresh(app);
         if window.is_visible().is_ok_and(|current| current == visible) {
             return;
         }
@@ -251,10 +262,23 @@ pub fn change_visibility(app: &AppHandle, edit: impl FnOnce(&mut Visibility) + S
             Err(error) => log::error!("Could not show or hide the dock: {error}"),
         }
         events::visibility(app, visible);
+        if visible {
+            calendar::recheck(app); // What had to wait can be told now.
+        }
     });
 }
 
 pub fn set_click_through(app: &AppHandle, click_through: bool) {
+    // While files are dragged out of the dock, the window library puts off what
+    // follows here until they are dropped, and by then they have to have reached
+    // whatever is behind. It is still told, so that it knows how things are.
+    // No test can drag, so try this by hand after a change: from the shelf to a
+    // window behind an empty part of the dock, and back onto the dock.
+    if drag_source::current().is_some() {
+        if let Some(window) = app.state::<DockState>().regions.window() {
+            drag_source::let_through(window, click_through);
+        }
+    }
     if let Some(window) = dock_window(app) {
         if let Err(error) = window.set_ignore_cursor_events(click_through) {
             log::warn!("Could not change mouse handling: {error}");

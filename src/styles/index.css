@@ -67,6 +67,18 @@
   --shade: 0.12;
 }
 
+/* What plays brings its own colour. The same sums as above, from another seed. */
+@media (forced-colors: none) {
+  .cover {
+    --color-accent: oklch(from var(--seed) clamp(0.7, l, 0.86) c h);
+    --color-accent-2: oklch(from var(--color-accent) calc(l - 0.04) c calc(h - 17));
+  }
+
+  :root[data-theme="light"] .cover {
+    --color-accent: oklch(from var(--seed) clamp(0.42, l, 0.53) c h);
+  }
+}
+
 /* Windows' contrast themes. Everything is drawn from the variables above, so they
    only need to be given the system's colours. */
 @media (forced-colors: active) {
@@ -245,18 +257,93 @@
       0 14px 32px rgb(0 0 0 / calc(var(--shade) * 1.5));
   }
 
+  /* A large panel: lit from above in the user's colour, and glass once it rests. */
+  .panel {
+    background-color: var(--color-surface);
+    background-image: radial-gradient(
+      120% 60% at 50% -12%,
+      oklch(from var(--color-accent) l c h / 0.16),
+      transparent 70%
+    );
+    transition: background-color 220ms ease-out;
+  }
+
+  .panel[data-glass] {
+    background-color: color-mix(in srgb, var(--color-surface) 76%, transparent);
+  }
+
+  :root[data-flat] .panel {
+    background-image: none;
+  }
+
+  /* A card on a panel. */
+  .tile {
+    position: relative;
+    border-radius: 16px;
+    background: linear-gradient(
+      color-mix(in srgb, var(--color-tint) 8%, transparent),
+      color-mix(in srgb, var(--color-tint) 4.5%, transparent)
+    );
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-tint) 7%, transparent);
+  }
+
+  @media (forced-colors: active) {
+    .panel,
+    .panel[data-glass],
+    .tile {
+      background: Canvas;
+    }
+  }
+
+  /* The colours of the artwork, kept pale enough to read on. */
+  .glow::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, var(--color-surface) 66%, transparent);
+  }
+
+  :root[data-flat] .glow {
+    display: none;
+  }
+
+  @media (forced-colors: active) {
+    .glow {
+      display: none;
+    }
+  }
+
+  .lyrics {
+    scrollbar-width: none;
+    mask: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+  }
+
+  /* The played part of a song, moving while it plays. Twice as wide as one wave. */
+  .wave[data-moving] {
+    animation: wave 1.6s linear infinite;
+  }
+
+  :root:is([data-calm], [data-flat]) .wave {
+    animation: none;
+  }
+
   .tile-enter {
     animation: tile-enter 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .tile-enter {
+    .tile-enter,
+    .wave[data-moving] {
       animation: none;
     }
   }
 
   :root[data-calm] .tile-enter {
     animation: none;
+  }
+
+  .picture-enter {
+    animation: picture-enter 240ms ease-out;
   }
 
   :root[data-flat] :is(.capsule, .menu) {
@@ -274,9 +361,21 @@
   }
 }
 
+@keyframes wave {
+  from {
+    transform: translateX(-24px);
+  }
+}
+
 @keyframes tile-enter {
   from {
     opacity: 0;
     transform: translateY(12px) scale(0.94);
+  }
+}
+
+@keyframes picture-enter {
+  from {
+    opacity: 0;
   }
 }

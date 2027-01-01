@@ -37,6 +37,13 @@ export interface IslandPreferences {
   inUse: boolean;
   /** Reads what other programs tell the user. Off until the user asks for it. */
   notifications: boolean;
+  capsLock: boolean;
+  brightness: boolean;
+  /** A paired device connects. */
+  bluetooth: boolean;
+  bluetoothGone: boolean;
+  /** A network is joined or left. */
+  wifi: boolean;
 }
 
 /** Ranges and defaults live in `src-tauri/src/settings/dock.rs`. */
@@ -44,6 +51,8 @@ export interface DockPreferences {
   alwaysOnTop: boolean;
   /** Slides out of the way until the pointer reaches the bottom edge. */
   autoHide: boolean;
+  /** What an auto-hiding dock does when an application asks for the user. */
+  onAttention: "briefly" | "untilSeen" | "stayHidden";
   hideInFullscreen: boolean;
   alignment: "left" | "center" | "right";
   /** The display the dock is on; `null` means the primary one. */
@@ -55,6 +64,18 @@ export interface DockPreferences {
   clipboard: boolean;
   /** Opens the clipboard history while that is on. */
   clipboardShortcut: string;
+  /** These do nothing, and take no keys from other programs, while empty. */
+  hubShortcut: string;
+  switcherShortcut: string;
+  previewShortcut: string;
+  /** Alt+Shift+1 to 9 open the applications in the dock. */
+  appNumbers: boolean;
+  /** The launcher lists files that were opened lately, as Windows keeps them. */
+  recentFiles: boolean;
+  /** What becomes of a file that is dragged from the shelf into a folder. */
+  shelfDrag: "copy" | "move";
+  /** Keeps the list of the shelf, encrypted, until the next start. */
+  rememberShelf: boolean;
   /** The last duration chosen for the focus timer. */
   timerMinutes: number;
 
@@ -93,27 +114,60 @@ export interface DockPreferences {
   island: IslandPreferences;
   /** Programs that run in the background. */
   tray: boolean;
+  /** Windows' Recycle Bin. */
+  bin: boolean;
+  /** A thin button at the very end that shows the desktop. */
+  desktopCorner: boolean;
   /** `widgets` always has the same order as this. */
   places: Places;
   /** Where to show the weather for. Nothing is asked for while this is `null`. */
   weatherPlace: WeatherPlace | null;
   /** `region` is whatever is usual in the region Windows is set to. */
   temperatureUnit: "region" | "celsius" | "fahrenheit";
+  /** Pages of the hub the user does not want. */
+  hiddenTabs: HubTab[];
+  /** Counts how long each application is used. Off until the user asks for it. */
+  screenTime: boolean;
+  screenTimeKeep: ScreenTimeKeep;
+  /** Asks LRCLIB for the words of what plays. Off until the user wants them. */
+  lyrics: boolean;
+  /** Shows the line being sung in the island, while `lyrics` is on. */
+  lyricsOnIsland: boolean;
+  /** Tells of events ten minutes before they begin. */
+  calendarReminders: boolean;
+  /** Assistants that were moved come first, in this order. */
+  assistantOrder: AssistantId[];
+  hiddenAssistants: AssistantId[];
+
+  /** Asks a few services for pictures. Off until the user turns it on. */
+  onlineWallpapers: boolean;
+  /** The section a new wallpaper comes from every day, while the above is on. */
+  dailyWallpaper: WallpaperSection | null;
+  /** Colours picked from the screen, latest first, written like `#a78bfa`. */
+  recentColors: string[];
 
   launcherButton: boolean;
   /** Applications that are open but not pinned. */
   runningApps: boolean;
   /** One icon per application rather than one per window. */
   groupWindows: boolean;
+  /** Counts unread notifications on the icons, once those may be read. */
+  badges: boolean;
+  middleClick: "newWindow" | "close";
+  /** Recent files and tasks in the menu of an application. */
+  jumpLists: boolean;
 
   performanceMode: boolean;
 }
+
+/** A page of the hub, the large panel with everything that is not on the dock. */
+export type HubTab = "controls" | "music" | "notes" | "screenTime" | "activity" | "wallpapers" | "tools" | "ai";
 
 export type WebPlace = "google" | "bing" | "duckDuckGo";
 /** `site` means that the text is an address already. */
 export type Place = WebPlace | "files" | "site";
 
-export type PowerAction = "lock" | "sleep" | "restart" | "shutDown";
+export type PowerAction = "lock" | "sleep" | "hibernate" | "signOut" | "restart" | "shutDown";
 
 /** Something that was copied. */
 export interface Clip {
@@ -200,10 +254,20 @@ export interface SettingsState {
   version: string;
 }
 
-export type Widget = "cpu" | "memory" | "network" | "volume" | "battery" | "clock" | "weather";
+export type Widget =
+  | "cpu"
+  | "memory"
+  | "network"
+  | "speed"
+  | "volume"
+  | "microphone"
+  | "battery"
+  | "language"
+  | "clock"
+  | "weather";
 
 /** A part of the dock that can be moved. */
-export type Piece = Widget | "island" | "launcher" | "apps" | "tray" | "controls";
+export type Piece = Widget | "island" | "launcher" | "apps" | "tray" | "bin" | "controls";
 
 /** Holds every part once, hidden ones too. The sides are the edges of the screen. */
 export interface Places {
@@ -263,6 +327,10 @@ export interface Media {
   canToggle: boolean;
   canNext: boolean;
   canPrevious: boolean;
+  canSeek: boolean;
+  /** `null` for players that do not let others change it. */
+  shuffle: boolean | null;
+  repeat: Repeat | null;
   /** Correct at the moment it was sent. */
   positionMs: number;
   /** `null` for live streams and players that do not report it. */
@@ -270,7 +338,16 @@ export interface Media {
   rate: number;
 }
 
-export type MediaAction = "toggle" | "next" | "previous";
+export type Repeat = "off" | "track" | "list";
+
+export type MediaAction =
+  | "toggle"
+  | "next"
+  | "previous"
+  /** Milliseconds from the beginning. */
+  | { seek: number }
+  | { shuffle: boolean }
+  | { repeat: Repeat };
 
 export interface FocusTimer {
   phase: "idle" | "running" | "paused" | "finished";
@@ -349,6 +426,36 @@ export interface LauncherApp {
   name: string;
 }
 
+/** A file or folder the launcher found. Its icon is that of `found:<id>`. */
+export interface FoundFile {
+  id: number;
+  name: string;
+  /** Where it is. */
+  folder: string;
+  isFolder: boolean;
+}
+
+export interface FilePreview {
+  file: FoundFile;
+  size: number | null;
+  /** Milliseconds since 1970. */
+  modified: number | null;
+  /** The beginning of a file that is nothing but text. */
+  text: string | null;
+  /** What is in a folder; those ending in a backslash are folders themselves. */
+  entries: string[] | null;
+}
+
+/** A window in the switcher, the active one first. */
+export interface OpenWindow {
+  handle: number;
+  title: string;
+  appId: string;
+  appName: string;
+  minimized: boolean;
+  active: boolean;
+}
+
 export interface LauncherState {
   apps: LauncherApp[];
   /** Identifiers, latest first. */
@@ -357,7 +464,13 @@ export interface LauncherState {
   /** False while another program holds the global shortcut. */
   shortcutReady: boolean;
   clipboardShortcutReady: boolean;
+  /** These are true while they are not set, too. */
+  hubShortcutReady: boolean;
+  switcherShortcutReady: boolean;
+  previewShortcutReady: boolean;
 }
+
+export type ShortcutsReady = Pick<LauncherState, Extract<keyof LauncherState, `${string}Ready`>>;
 
 export interface Metrics {
   /** Percent of all processors together. */
@@ -451,26 +564,36 @@ export interface SystemState {
 
 export type SystemPage =
   | "about"
+  | "accessibility"
   | "account"
   | "apps"
   | "battery"
   | "bluetooth"
   | "camera"
+  /** The list of screens and speakers Windows can play to. */
+  | "cast"
+  | "colorFilters"
   | "colors"
   | "dateTime"
   | "defaultApps"
   | "display"
+  | "documents"
+  | "downloads"
+  | "hotspot"
   | "keyboard"
   | "language"
   | "location"
   | "microphone"
   | "mixer"
   | "mouse"
+  | "music"
+  | "nearbySharing"
   | "network"
   | "nightLight"
   | "notifications"
   | "notificationAccess"
   | "notificationSettings"
+  | "pictures"
   | "printers"
   | "privacy"
   | "quickSettings"
@@ -545,3 +668,384 @@ export interface TrayApp {
 }
 
 export type TrayClick = "left" | "double" | "right";
+
+export type ScreenTimeKeep = "twoWeeks" | "threeMonths" | "oneYear" | "twoYears";
+
+/** Days since 1 January 1970 by the user's own calendar, both included. */
+export type DaySpan = [from: number, to: number];
+
+/** Times are in milliseconds. */
+export interface ScreenTime {
+  today: number;
+  /** Minutes since midnight. */
+  minute: number;
+  /** The first day of all that are kept. */
+  first: number | null;
+  /** Only those on which something was counted. */
+  days: { day: number; time: number; app: string | null }[];
+  /** By the hour, of a single day only; `app` is the one used most. */
+  hours: { time: number; app: string | null }[];
+  hoursBefore: number[];
+  /** The most used first. */
+  apps: AppTime[];
+  /** One for each span that was asked about. */
+  totals: number[];
+  /** Some of it could not be read. */
+  incomplete: boolean;
+}
+
+export interface AppTime {
+  id: string;
+  name: string;
+  front: number;
+  /** Running while something else was in front. */
+  behind: number;
+}
+
+/** Rates are in bytes each second, shares in percent of the whole computer. */
+export interface Activity {
+  processor: number;
+  memoryUsed: number;
+  memoryTotal: number;
+  disk: number | null;
+  received: number | null;
+  sent: number | null;
+  graphics: number | null;
+  /** Degrees Celsius, from the few drivers that tell. */
+  graphicsHeat: number | null;
+  /** `null` without an AI processor. */
+  neural: number | null;
+  programs: Program[];
+  /** Changes when a drive comes or goes. */
+  drives: number;
+}
+
+/** All processes that run from files of the same name. */
+export interface Program {
+  id: string;
+  name: string;
+  /** The id of its icon; `null` when it has none. */
+  icon: string | null;
+  processes: number;
+  processor: number;
+  memory: number;
+  transferred: number;
+  canEnd: boolean;
+}
+
+export interface Drive {
+  letter: string;
+  kind: "fixed" | "removable" | "network";
+  name: string;
+  /** In bytes; `null` while it does not answer. */
+  space: [free: number, total: number] | null;
+}
+
+/** What a chosen backup holds, in words for the user. */
+export interface ChosenBackup {
+  file: string;
+  parts: string[];
+}
+
+/** A program that plays something, or could go on to. */
+export interface MediaSource {
+  key: number;
+  name: string;
+  /** The application whose icon to show, if it is known. */
+  app: string | null;
+  playing: boolean;
+  /** The one the player shows. */
+  current: boolean;
+}
+
+export interface LyricsLine {
+  /** Milliseconds from the beginning. */
+  at: number;
+  /** Empty while nobody sings. */
+  text: string;
+}
+
+export interface Lyrics {
+  /** What they belong to, as it may have changed meanwhile. */
+  title: string;
+  artist: string;
+  /** Empty when there are none with times. */
+  lines: LyricsLine[];
+}
+
+export interface Note {
+  /** When it was begun, in milliseconds since 1970. */
+  id: number;
+  text: string;
+  changedAt: number;
+}
+
+export interface Notes {
+  /** The last written in first. */
+  notes: Note[];
+  /** Something the user should know about them. */
+  problem: string | null;
+}
+
+export type AssistantId =
+  | "chatGpt"
+  | "claude"
+  | "gemini"
+  | "copilot"
+  | "perplexity"
+  | "grok"
+  | "deepSeek"
+  | "mistral"
+  | "notebookLm"
+  | "poe"
+  | "qwen"
+  | "kimi"
+  | "metaAi"
+  | "huggingFace";
+
+/** A calendar the user follows. Its link stays in the backend. */
+export interface CalendarFeed {
+  id: number;
+  name: string;
+  /** An index into the colours of `utils/events.ts`. */
+  colour: number;
+  /** Where it comes from, such as `calendar.google.com`. */
+  site: string;
+  events: number;
+  /** Milliseconds since 1970; zero until it was read. */
+  updatedAt: number;
+  problem: string | null;
+}
+
+export interface CalendarFeeds {
+  calendars: CalendarFeed[];
+  problem: string | null;
+}
+
+/** Times are in minutes since 1970 on the user's own clock. */
+export interface CalendarEvent {
+  title: string;
+  start: number;
+  end: number;
+  allDay: boolean;
+  calendar: string;
+  colour: number;
+}
+
+/** What begins within ten minutes. */
+export interface SoonEvent {
+  title: string;
+  start: number;
+  colour: number;
+  /** How many others begin soon as well. */
+  more: number;
+}
+
+/** What files were dropped on. Anywhere else is the shelf. */
+export type Landing = { kind: "shelf" } | { kind: "bin" } | { kind: "app"; id: string };
+
+export interface KeyboardLayout {
+  id: number;
+  /** Such as "English (United States)". */
+  name: string;
+  /** Such as "ENG". */
+  code: string;
+}
+
+export interface Language {
+  /** The layout in use. Not always among the others. */
+  current: number;
+  layouts: KeyboardLayout[];
+}
+
+/** Bytes in a second. */
+export interface NetworkSpeed {
+  down: number;
+  up: number;
+}
+
+export interface JumpItem {
+  name: string;
+  /** The same for the same picture; `null` without one. */
+  icon: string | null;
+}
+
+/** A part of what Windows shows in the menu of an application. */
+export interface JumpSection {
+  /** Empty when the application gave it none. */
+  title: string;
+  items: JumpItem[];
+}
+
+/** Something small that just happened, for the Dynamic Island. */
+export type News =
+  | { kind: "capsLock"; on: boolean }
+  | { kind: "brightness"; level: number }
+  | ({ kind: "bluetooth" } & DeviceNews)
+  | ({ kind: "wifi" } & NetworkNews);
+
+export interface DeviceNews {
+  name: string;
+  connected: boolean;
+  /** Percent, from those that tell. */
+  battery: number | null;
+}
+
+export interface NetworkNews {
+  name: string;
+  connected: boolean;
+}
+
+export type ControlSwitch =
+  | "wifi"
+  | "bluetooth"
+  | "airplane"
+  | "nightLight"
+  | "doNotDisturb"
+  | "darkMode"
+  | "energySaver"
+  | "hotspot"
+  | "nearbySharing";
+
+/** Whether each is on; `null` for what this computer does not have. */
+export type ControlSwitches = Record<ControlSwitch, boolean | null> & {
+  /** Dark mode can also be chosen for one of these alone. */
+  onlyDark: "apps" | "taskbar" | null;
+};
+
+/** A screen whose brightness can be changed. */
+export interface ScreenLevel {
+  /** `built-in` for the one that is part of the computer. */
+  id: string;
+  name: string;
+  level: number;
+}
+
+export interface BluetoothDevice {
+  address: string;
+  name: string;
+  connected: boolean;
+  /** Headphones or a speaker, which can be connected from here. */
+  audio: boolean;
+  /** Percent, from those that tell. */
+  battery: number | null;
+}
+
+export type Aid =
+  | "magnifier"
+  | "narrator"
+  | "liveCaptions"
+  | "voiceAccess"
+  | "colorFilters"
+  | "monoAudio"
+  | "stickyKeys";
+
+/** Whether each is on; `null` for what this version of Windows does not have. */
+export type Aids = Record<Aid, boolean | null>;
+
+/** How several screens are used together. */
+export type Projection = "first" | "duplicate" | "extend" | "second";
+
+export interface Projecting {
+  current: Projection | null;
+  /** How many are connected. */
+  screens: number;
+}
+/** `today` is Bing's picture of the day, `photos` come from Unsplash through Picsum. */
+export type WallpaperSection = "calm" | "nature" | "space" | "city" | "minimal" | "anime" | "today" | "photos";
+
+export interface Wallpaper {
+  id: string;
+  /** `null` for the user's own. */
+  service: "bing" | "wallhaven" | "picsum" | null;
+  title: string;
+  /** What it shows, or where. */
+  about: string;
+  author: string;
+  /** Where the service shows it. */
+  page: string;
+  /** Where it comes from, when the service knows. */
+  original: string;
+  width: number;
+  height: number;
+  /** To show until the picture is there. */
+  color: string | null;
+}
+
+export interface WallpaperDisplay {
+  id: string;
+  number: number;
+  width: number;
+  height: number;
+  /** The id of our picture on it; `null` for the user's own. */
+  picture: string | null;
+}
+
+export interface WallpapersView {
+  displays: WallpaperDisplay[];
+  recent: Wallpaper[];
+  /** There is a wallpaper from before to go back to. */
+  original: boolean;
+  /** Windows changes the wallpaper by itself. */
+  slideshow: boolean;
+}
+
+export type WallpaperSource =
+  | { kind: "picture"; id: string; large: boolean }
+  /** What a display shows now. */
+  | { kind: "desktop"; display: string }
+  /** The user's own, from before. */
+  | { kind: "original" };
+
+export type FileKind = "picture" | "sound" | "video" | "document" | "pdf" | "sheet" | "slides";
+
+export type FileFormat =
+  | "png"
+  | "jpg"
+  | "pdf"
+  | "bmp"
+  | "tiff"
+  | "mp4"
+  /** 720 lines at most. */
+  | "mp4Small"
+  | "mp3"
+  | "m4a"
+  | "wav"
+  | "flac"
+  | "docx"
+  | "rtf"
+  | "txt"
+  | "xlsx"
+  | "csv"
+  | "pptx";
+
+/** What is being converted, or was. */
+export interface Converting {
+  chosen: {
+    kind: FileKind;
+    names: string[];
+    /** Empty when a document needs an office program that is not there. */
+    offers: FileFormat[];
+    /** Others that were chosen with them, and cannot be converted together. */
+    leftOut: number;
+  } | null;
+  /** In percent. */
+  running: { to: FileFormat; progress: number } | null;
+  outcome: {
+    made: string[];
+    /** The folder they are in. */
+    folder: string;
+    failed: string[];
+    why: string | null;
+    stopped: boolean;
+  } | null;
+}
+
+/** A picture in Windows' Screenshots folder. */
+export interface Shot {
+  name: string;
+  /** Milliseconds since 1970. */
+  at: number;
+}
+
+export type ShotAction = "open" | "copy" | "showInFolder" | "putOnShelf";

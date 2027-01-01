@@ -7,6 +7,7 @@ use std::{
 };
 
 use serde::Serialize;
+use serde_json::{Map, Value};
 use tauri::AppHandle;
 
 use crate::{
@@ -16,10 +17,11 @@ use crate::{
     },
     events,
     platform::{
-        apps_folder,
+        apps_folder, fullscreen,
         hit_test::HitRegions,
         identity,
         theme::{self, WallpaperColor},
+        watcher::Hotkey,
     },
     settings::{DockPreferences, PreferenceStore, Preferences},
     utils::{Error, Result},
@@ -41,6 +43,18 @@ impl Visibility {
     fn is_visible(self) -> bool {
         self.ready && !self.dismissed && (!self.fullscreen || self.over_fullscreen)
     }
+}
+
+/// A window in the switcher.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenWindow {
+    handle: i64,
+    title: String,
+    app_id: String,
+    app_name: String,
+    minimized: bool,
+    active: bool,
 }
 
 /// What the desktop around the dock looks like.
@@ -121,6 +135,10 @@ pub struct DockState {
     pub shortcut_ready: AtomicBool,
     /// So does the one of the clipboard history, while that is on.
     pub clipboard_shortcut_ready: AtomicBool,
+    /// And these, while they are set.
+    pub hub_shortcut_ready: AtomicBool,
+    pub switcher_shortcut_ready: AtomicBool,
+    pub preview_shortcut_ready: AtomicBool,
     pub regions: Arc<HitRegions>,
     pub native_backdrop: AtomicBool,
     /// Held while preferences change, so that changes follow one another.
@@ -156,6 +174,9 @@ impl DockState {
             return_to: AtomicI64::new(0),
             shortcut_ready: AtomicBool::new(true),
             clipboard_shortcut_ready: AtomicBool::new(true),
+            hub_shortcut_ready: AtomicBool::new(true),
+            switcher_shortcut_ready: AtomicBool::new(true),
+            preview_shortcut_ready: AtomicBool::new(true),
             regions: Arc::default(),
             native_backdrop: AtomicBool::new(false),
             changing: Mutex::default(),
@@ -166,6 +187,34 @@ impl DockState {
 
     fn live(&self) -> MutexGuard<'_, Live> {
         self.live.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the keys of this one could be had.
+    pub fn is_ready(&self, hotkey: Hotkey) -> &AtomicBool {
+        match hotkey {
+            Hotkey::Launcher => &self.shortcut_ready,
+            Hotkey::Clipboard => &self.clipboard_shortcut_ready,
+            Hotkey::Hub => &self.hub_shortcut_ready,
+            Hotkey::Switcher => &self.switcher_shortcut_ready,
+            Hotkey::Preview => &self.preview_shortcut_ready,
+        }
+    }
+
+    /// The shortcuts among these fields that could not be had before.
+    pub fn to_try_again(&self, change: &Map<String, Value>) -> Vec<Hotkey> {
+        [
+            ("launcherShortcut", Hotkey::Launcher),
+            ("clipboardShortcut", Hotkey::Clipboard),
+            ("hubShortcut", Hotkey::Hub),
+            ("switcherShortcut", Hotkey::Switcher),
+            ("previewShortcut", Hotkey::Preview),
+        ]
+        .into_iter()
+        .filter(|(name, hotkey)| {
+            change.contains_key(*name) && !self.is_ready(*hotkey).load(Ordering::Relaxed)
+        })
+        .map(|(_, hotkey)| hotkey)
+        .collect()
     }
 
     /// Records a change and returns whether the dock should now be visible.
@@ -202,6 +251,12 @@ impl DockState {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .fullscreen
+    }
+
+    /// Nothing may press keys for the user now: a game, on whichever display, may
+    /// take that for cheating.
+    pub fn may_be_in_a_game(&self) -> bool {
+        self.is_fullscreen() || fullscreen::is_in_use(self.return_to.load(Ordering::Relaxed))
     }
 
     pub fn is_visible(&self) -> bool {
@@ -283,6 +338,33 @@ impl DockState {
         let live = self.live();
         let window = live.windows.iter().find(|window| window.app.id == id);
         window.map(|window| window.window.handle)
+    }
+
+    /// The active one, then topmost first, with the minimised ones at the end.
+    pub fn open_windows(&self) -> Vec<OpenWindow> {
+        let live = self.live();
+        let mut windows: Vec<_> = live
+            .windows
+            .iter()
+            .map(|RunningWindow { app, window }| OpenWindow {
+                handle: window.handle,
+                title: window.title.clone(),
+                app_id: app.id.clone(),
+                app_name: app.name.clone(),
+                minimized: window.minimized,
+                active: window.active,
+            })
+            .collect();
+        windows.sort_by_key(|window| (!window.active, window.minimized));
+        windows
+    }
+
+    /// The open application whose program file has this name, in lower case.
+    pub fn app_with_file(&self, name: &str) -> Option<AppIdentity> {
+        let live = self.live();
+        let ends = |id: &str| id.rsplit('\\').next() == Some(name) && id.starts_with("exe:");
+        let window = live.windows.iter().find(|window| ends(&window.app.id));
+        window.map(|window| window.app.clone())
     }
 
     /// Guards against the UI naming a window the dock does not list.

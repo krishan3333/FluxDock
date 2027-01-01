@@ -12,24 +12,31 @@ use serde_json::{Map, Value};
 use tauri::{ipc::Response, AppHandle, Manager, State};
 
 use crate::{
+    activity,
     applications::{primary_action, DockSnapshot, LaunchTarget, LauncherApp, PrimaryAction},
+    calendar,
     clipboard::{ClipView, Clipboard, Content},
-    dock::{refresh_surroundings, window, DockState, PreferenceSnapshot, Surroundings},
+    dock::{refresh_surroundings, window, DockState, OpenWindow, PreferenceSnapshot, Surroundings},
     events::{self, DisplayView},
+    files::Files,
     island::{Island, IslandView, MediaAction, TimerAction},
+    music::Lyrics,
     notifications::{self, Access, NoticesView, Notifications},
     platform::{
         actions::{self, PowerAction, Screenshot, SystemPage},
         awake, brightness, clipboard as board,
         hit_test::Region,
-        icon_worker, mixer, notifications as native_notifications, notify_area, power, startup,
+        icon_worker, mixer, new_apps, notifications as native_notifications, notify_area, power,
+        startup,
         thumbnails::{self, Preview, SourceSize},
         user,
         watcher::{Hotkey, Watcher},
         wifi,
     },
+    recycle_bin, screen_time,
     settings::{self, DockPreferences},
     shelf::{ItemView, Shelf},
+    shortcuts,
     system::{
         self, BatteryDetails, MixerView, RadioName, Radios, System, SystemView, TrayApp, TrayClick,
         WifiNetwork,
@@ -40,6 +47,7 @@ use crate::{
         address::{address, Place},
         logger, Error, Result,
     },
+    wallpapers,
     weather::{self, Weather, WeatherPlace, WeatherView},
 };
 
@@ -96,8 +104,13 @@ pub fn app_icon(
     notifications: State<Notifications>,
     app: AppHandle,
     shelf: State<Shelf>,
+    files: State<Files>,
     id: String,
 ) -> Result<Response> {
+    if let Some(id) = id.strip_prefix("found:").and_then(|id| id.parse().ok()) {
+        let file = LaunchTarget::Executable(files.path(id)?);
+        return Ok(Response::new(icon_worker::icon_png(&file)?));
+    }
     if let Some(id) = id.strip_prefix("shelf:").and_then(|id| id.parse().ok()) {
         let file = LaunchTarget::Executable(shelf.existing(&app, id)?);
         return Ok(Response::new(icon_worker::icon_png(&file)?));
@@ -109,7 +122,9 @@ pub fn app_icon(
         .identity(&id)
         .or_else(|_| system.tray_app(&id))
         .or_else(|_| system.mixer().app(&id))
-        .or_else(|_| notifications.app(&id))?
+        .or_else(|_| notifications.app(&id))
+        .or_else(|_| screen_time::identity(&app, &id))
+        .or_else(|_| activity::identity(&app, &id))?
         .target;
     Ok(Response::new(icon_worker::icon_png(&target)?))
 }
@@ -181,7 +196,12 @@ pub fn open_tray_app(
     show_app(&state, &watcher, &id, target)
 }
 
-fn show_app(state: &DockState, watcher: &Watcher, id: &str, target: LaunchTarget) -> Result<()> {
+pub fn show_app(
+    state: &DockState,
+    watcher: &Watcher,
+    id: &str,
+    target: LaunchTarget,
+) -> Result<()> {
     match state.window_of(id) {
         Some(handle) => bring_forward(*watcher, handle),
         None => launch(id, target, false),
@@ -247,21 +267,28 @@ pub fn set_preferences(
     change: Map<String, Value>,
     revision: u64,
 ) -> Result<PreferenceSnapshot> {
-    change_preferences(&app, ChangeSource::Window(revision), |preferences| {
+    // Setting the same keys again is another try to get them.
+    let again = app.state::<DockState>().to_try_again(&change);
+    change_preferences(&app, ChangeSource::Window(revision, again), |preferences| {
         Ok(preferences.with(change)?)
     })
 }
 
 #[tauri::command(async)]
 pub fn reset_preferences(app: AppHandle) -> Result<PreferenceSnapshot> {
-    change_preferences(&app, ChangeSource::Reset, |_| {
+    change_preferences(&app, ChangeSource::Reset, |now| {
         startup::set_enabled(false)?;
-        Ok(DockPreferences::default())
+        Ok(DockPreferences {
+            // A shorter time would delete what was counted.
+            screen_time_keep: now.screen_time_keep,
+            ..DockPreferences::default()
+        })
     })
 }
 
 pub enum ChangeSource {
-    Window(u64),
+    /// With the revision it knows, and the shortcuts to try again.
+    Window(u64, Vec<Hotkey>),
     Tray,
     Reset,
 }
@@ -277,15 +304,21 @@ pub fn change_preferences(
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
     let old = state.preferences();
-    if matches!(source, ChangeSource::Window(revision) if !version.accepts(revision)) {
+    if matches!(source, ChangeSource::Window(revision, _) if !version.accepts(revision)) {
         return Ok(version.snapshot(old));
     }
     let reset = matches!(source, ChangeSource::Reset);
+    let again = match source {
+        ChangeSource::Window(_, again) => again,
+        ChangeSource::Tray | ChangeSource::Reset => Vec::new(),
+    };
     let mut new = edit(&old)?;
     let save = |preferences: &DockPreferences| {
-        save_with_clipboard_shortcut(app, &state, &old, preferences)
+        shortcuts::save_with(app, &old, preferences, &again, &|| {
+            save_with_clipboard_shortcut(app, &state, &old, preferences, &again)
+        })
     };
-    if new.launcher_shortcut != old.launcher_shortcut {
+    if new.launcher_shortcut != old.launcher_shortcut || again.contains(&Hotkey::Launcher) {
         let shortcut = new.launcher_shortcut.parse()?;
         match app
             .state::<Watcher>()
@@ -313,11 +346,34 @@ pub fn change_preferences(
     if new.clipboard != old.clipboard {
         app.state::<Clipboard>().set_active(app, new.clipboard);
     }
-    if new.island != old.island {
+    if new.app_numbers != old.app_numbers {
+        app.state::<Watcher>().set_numbers(new.app_numbers);
+    }
+    if new.island != old.island || new.badges != old.badges {
         notifications::refresh(app);
+        crate::news::refresh(app);
+    }
+    if new.bin != old.bin {
+        recycle_bin::refresh(app);
+    }
+    if new.remember_shelf != old.remember_shelf {
+        app.state::<Shelf>().set_remembered(app, new.remember_shelf);
     }
     if new.tray != old.tray {
         notify_area::set_active(new.tray);
+    }
+    if new.screen_time != old.screen_time {
+        screen_time::set_active(app, new.screen_time);
+    }
+    if new.calendar_reminders && !old.calendar_reminders {
+        calendar::recheck(app);
+    }
+    if old.lyrics && !new.lyrics {
+        app.state::<Lyrics>().forget();
+    }
+    if (new.online_wallpapers, new.daily_wallpaper) != (old.online_wallpapers, old.daily_wallpaper)
+    {
+        wallpapers::follow(app);
     }
     if new.weather_place != old.weather_place {
         weather::set_place(app, new.weather_place.as_ref());
@@ -350,6 +406,7 @@ fn save_with_clipboard_shortcut(
     state: &DockState,
     old: &DockPreferences,
     new: &DockPreferences,
+    again: &[Hotkey],
 ) -> Result<()> {
     let save = || state.set_preferences(app, new.clone());
     let watcher = app.state::<Watcher>();
@@ -359,7 +416,7 @@ fn save_with_clipboard_shortcut(
     }
     let before = old.active_clipboard_shortcut();
     match new.active_clipboard_shortcut() {
-        now if now == before => save(),
+        now if now == before && !again.contains(&Hotkey::Clipboard) => save(),
         None => {
             save()?;
             watcher.release_shortcut(Hotkey::Clipboard);
@@ -449,6 +506,9 @@ pub struct LauncherView {
     /// False while another program holds the global shortcut.
     shortcut_ready: bool,
     clipboard_shortcut_ready: bool,
+    hub_shortcut_ready: bool,
+    switcher_shortcut_ready: bool,
+    preview_shortcut_ready: bool,
 }
 
 /// Answers from memory when it can. A newer list follows as an event.
@@ -465,13 +525,35 @@ pub fn launcher_state(app: AppHandle, state: State<DockState>) -> Result<Launche
             }
         });
     }
+    let ready = |hotkey| state.is_ready(hotkey).load(Ordering::Relaxed);
     Ok(LauncherView {
         apps,
         recent,
         user_name: user::display_name(),
-        shortcut_ready: state.shortcut_ready.load(Ordering::Relaxed),
-        clipboard_shortcut_ready: state.clipboard_shortcut_ready.load(Ordering::Relaxed),
+        shortcut_ready: ready(Hotkey::Launcher),
+        clipboard_shortcut_ready: ready(Hotkey::Clipboard),
+        hub_shortcut_ready: ready(Hotkey::Hub),
+        switcher_shortcut_ready: ready(Hotkey::Switcher),
+        preview_shortcut_ready: ready(Hotkey::Preview),
     })
+}
+
+/// The identifiers of those that were installed lately, latest first.
+#[tauri::command(async)]
+pub fn new_apps(state: State<DockState>) -> Vec<String> {
+    new_apps::installed_lately(&state.installed().0)
+}
+
+/// Every open window, the one used last first.
+#[tauri::command(async)]
+pub fn open_windows(state: State<DockState>) -> Vec<OpenWindow> {
+    state.open_windows()
+}
+
+/// Whether the keys of the shortcut that was just pressed are still down.
+#[tauri::command]
+pub fn shortcut_held() -> bool {
+    actions::holds_modifier()
 }
 
 /// Returns the picture's own bytes; empty when there is none.
@@ -656,11 +738,12 @@ pub fn use_clip(
     paste: bool,
 ) -> Result<bool> {
     let target = state.return_to.load(Ordering::Relaxed);
+    let may_be_in_a_game = state.may_be_in_a_game(); // While the target is known.
     let copied = clipboard.copy(&app, id);
     window::release_focus(&app, true);
     copied?;
     // Games may take made-up key presses for cheating.
-    if !paste || target == 0 || state.is_fullscreen() {
+    if !paste || target == 0 || may_be_in_a_game {
         return Ok(false);
     }
     let pasted = actions::paste_into(target);

@@ -9,9 +9,10 @@ const places: Places = {
 };
 const shown = {
   widgets: ["clock" as const, "cpu" as const, "network" as const],
-  island: { enabled: true, media: true, volume: true, microphone: true, battery: true, inUse: true, notifications: false },
+  island: { enabled: true, media: true, volume: true, microphone: true, battery: true, inUse: true, notifications: false, capsLock: true, brightness: true, bluetooth: true, bluetoothGone: false, wifi: false },
   launcherButton: true,
   tray: true,
+  bin: false,
 };
 
 describe("places", () => {
@@ -36,11 +37,14 @@ describe("places", () => {
     expect(showPiece({ ...shown, places }, "volume", true).widgets).toEqual(["clock", "cpu", "volume", "network"]);
     expect(showPiece({ ...shown, places }, "clock", false).widgets).toEqual(["cpu", "network"]);
     expect(showPiece({ ...shown, places }, "tray", false)).toEqual({ tray: false });
+    expect(isShown(shown, "bin")).toBe(false);
+    expect(showPiece({ ...shown, places }, "bin", true)).toEqual({ bin: true });
   });
 
   it("knows every part, and has the weather next to the clock", () => {
     expect([...DEFAULT_PLACES.center].sort()).toEqual(Object.keys(PIECES).sort());
-    expect(DEFAULT_PLACES.center.slice(5, 7)).toEqual(["clock", "weather"]);
+    const clock = DEFAULT_PLACES.center.indexOf("clock");
+    expect(DEFAULT_PLACES.center.slice(clock, clock + 2)).toEqual(["clock", "weather"]);
     expect(isShown(shown, "weather")).toBe(false);
     const here = { ...shown, places: DEFAULT_PLACES };
     expect(showPiece(here, "weather", true)).toEqual({ widgets: ["cpu", "network", "clock", "weather"] });

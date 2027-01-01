@@ -5,10 +5,11 @@
 //! is on and the dock can be seen, a thread looks every few seconds. The latest
 //! few are kept in memory and nowhere else, and are never logged.
 
+pub mod badges;
 mod feed;
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     sync::{
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
         Mutex, MutexGuard, PoisonError,
@@ -20,15 +21,20 @@ use std::{
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
+pub use badges::Counts;
 pub use feed::{Key, Notice, NoticeView};
 
 use crate::{
     applications::AppIdentity,
     dock::DockState,
     events,
-    platform::notifications::{self as native, Reader},
+    platform::{
+        apps_folder,
+        notifications::{self as native, Found, Reader},
+    },
     utils::{Error, Result},
 };
+use badges::Badges;
 use feed::Feed;
 
 /// How often to look.
@@ -69,6 +75,7 @@ struct Live {
     session: u64,
     /// Of the last change that was sent. Never starts over.
     revision: u64,
+    badges: Badges,
 }
 
 struct Follower {
@@ -86,6 +93,14 @@ pub fn refresh(app: &AppHandle) {
         let looking = state.is_visible() && !state.is_fullscreen();
         (island.enabled && island.notifications, looking)
     });
+}
+
+/// Tells which application is in front now.
+pub fn came_forward(app: &AppHandle, id: Option<String>) {
+    let notifications = app.state::<Notifications>();
+    let mut live = notifications.live();
+    live.badges.came_forward(id);
+    live.publish_badges(app);
 }
 
 impl Notifications {
@@ -113,6 +128,10 @@ impl Notifications {
             }
         } else if !on && live.follower.take().is_some() {
             live.publish(app, false);
+        }
+        if live.follower.is_none() || !app.state::<DockState>().preferences().badges {
+            live.badges.forget();
+            live.publish_badges(app);
         }
         if let Some(follower) = &mut live.follower {
             if follower.looking != looking {
@@ -183,6 +202,12 @@ impl Live {
         self.view(news)
     }
 
+    fn publish_badges(&mut self, app: &AppHandle) {
+        if let Some(counts) = self.badges.news() {
+            events::badges(app, &counts);
+        }
+    }
+
     /// Only with the lock held, so that numbers and contents belong together.
     fn publish(&mut self, app: &AppHandle, news: bool) {
         events::notifications(app, &self.change(news));
@@ -235,6 +260,9 @@ fn look(app: &AppHandle, session: u64, reader: &Reader) -> Result<()> {
     let present: Option<HashSet<Key>> = found
         .as_ref()
         .map(|found| found.iter().map(|found| found.key).collect());
+    if app.state::<DockState>().preferences().badges {
+        count(app, session, found.as_deref(), present.as_ref());
+    }
     let notifications = app.state::<Notifications>();
     let looked = notifications.during(session, |live| {
         let feed = live.follower.as_mut().map(|follower| &mut follower.feed);
@@ -261,6 +289,35 @@ fn look(app: &AppHandle, session: u64, reader: &Reader) -> Result<()> {
         });
     }
     Ok(())
+}
+
+/// Finds out which applications the new ones belong to.
+fn count(app: &AppHandle, session: u64, found: Option<&[Found]>, present: Option<&HashSet<Key>>) {
+    let notifications = app.state::<Notifications>();
+    let unknown = notifications.during(session, |live| live.badges.look(present));
+    let unknown: HashSet<Key> = unknown.unwrap_or_default().into_iter().collect();
+    // Many may come from the same program, and the shell can be slow.
+    let mut apps: HashMap<String, Option<String>> = HashMap::new();
+    let mut of = |found: &Found| {
+        let sender = found.sender()?;
+        let app = apps
+            .entry(sender)
+            .or_insert_with_key(|sender| apps_folder::find(sender).map(|app| app.id));
+        app.clone()
+    };
+    let read = found
+        .unwrap_or_default()
+        .iter()
+        .filter(|found| unknown.contains(&found.key))
+        .map(|found| (found.key, of(found)))
+        .collect();
+    notifications.during(session, |live| {
+        // It may have been turned off meanwhile.
+        if app.state::<DockState>().preferences().badges {
+            live.badges.add(read);
+        }
+        live.publish_badges(app);
+    });
 }
 
 #[cfg(test)]

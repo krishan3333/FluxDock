@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { on } from "../services/dock";
+import { drag } from "../services/drag";
 import { shelf } from "../services/shelf";
 import type { ShelfItem } from "../types/ipc";
 import { countFiles } from "../utils/shelf";
@@ -66,6 +67,12 @@ export async function copyShelved(id: number | null) {
 export async function removeShelved(id: number | null) {
   setState({ notice: null });
   await attempt(shelf.remove(id));
+}
+
+/** Drags one of them, or all, into another program for as long as the mouse button is down. */
+export async function dragShelved(id: number | null) {
+  setState({ notice: null });
+  await attempt(drag.dragShelved(id));
 }
 
 /** Opens the card above its button, or above the middle of the dock without one. */

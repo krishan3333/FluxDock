@@ -4,20 +4,24 @@ import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { borrowKeyboard, returnKeyboard } from "../../stores/launcherStore";
 import { useSystemStore } from "../../stores/systemStore";
 import { useTodoStore } from "../../stores/todoStore";
-import type { Todo } from "../../types/ipc";
+import type { CalendarEvent, Todo } from "../../types/ipc";
 import { sameDay } from "../../utils/calendar";
+import { dayNumber } from "../../utils/events";
 import { dateOfDue, describeWhen, formatDue, isOver, MAX_TEXT, readTodo, sortTodos } from "../../utils/reminders";
 import { IconButton } from "../common/IconButton";
+import { EventList } from "./EventList";
 
 interface TodoListProps {
   now: Date;
   /** The day chosen on the calendar. */
   day: Date | null;
+  /** Of that day, or of today. */
+  events: readonly CalendarEvent[];
   onShowAll: () => void;
 }
 
 /** Things to do, all of them or those of one day. */
-export function TodoList({ now, day, onShowAll }: TodoListProps) {
+export function TodoList({ now, day, events, onShowAll }: TodoListProps) {
   const items = useTodoStore((state) => state.items);
   const problem = useTodoStore((state) => state.problem);
   const change = useTodoStore((state) => state.change);
@@ -59,23 +63,31 @@ export function TodoList({ now, day, onShowAll }: TodoListProps) {
             {problem}
           </div>
         )}
-        <ul aria-label={title} className="menu-scroll -mr-2 mt-1.5 min-h-0 flex-1 overflow-y-auto pr-2">
-          {shown.map((todo) => (
-            <TodoRow key={todo.id} todo={todo} now={now} />
-          ))}
-          {shown.length === 0 && (
-            <li className="text-ink-muted px-4 pt-12 text-center leading-4">
-              {day ? "Nothing to do on this day" : "Nothing to do. Give something a time and FluxDock reminds you"}
-            </li>
+        <div className="menu-scroll -mr-2 mt-1.5 min-h-0 flex-1 overflow-y-auto pr-2">
+          {events.length > 0 && (
+            <>
+              {!day && <h3 className="text-ink-muted px-0.5 pb-1 text-[11px]">Today</h3>}
+              <EventList events={events} day={dayNumber(day ?? now)} now={now} />
+            </>
           )}
-        </ul>
+          <ul aria-label={title}>
+            {shown.map((todo) => (
+              <TodoRow key={todo.id} todo={todo} now={now} />
+            ))}
+            {shown.length === 0 && events.length === 0 && (
+              <li className="text-ink-muted px-4 pt-12 text-center leading-4">
+                {day ? "Nothing to do on this day" : "Nothing to do. Give something a time and FluxDock reminds you"}
+              </li>
+            )}
+          </ul>
+        </div>
       </div>
     </section>
   );
 }
 
 /** Stays while it is hidden, with the keyboard and what was typed. */
-function AddTodo({ now, day, hidden }: Omit<TodoListProps, "onShowAll"> & { hidden: boolean }) {
+function AddTodo({ now, day, hidden }: Omit<TodoListProps, "onShowAll" | "events"> & { hidden: boolean }) {
   const change = useTodoStore((state) => state.change);
   const region = useSystemStore((state) => state.region);
   const [text, setText] = useState("");

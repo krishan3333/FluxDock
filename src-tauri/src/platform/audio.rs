@@ -47,6 +47,7 @@ enum Message {
     DevicesChanged,
     SetVolume(u8),
     SetMuted(bool),
+    SetMicrophoneMuted(bool),
     Meter(bool),
 }
 
@@ -68,6 +69,10 @@ impl Audio {
 
     pub fn set_muted(&self, muted: bool) {
         self.send(Message::SetMuted(muted));
+    }
+
+    pub fn set_microphone_muted(&self, muted: bool) {
+        self.send(Message::SetMicrophoneMuted(muted));
     }
 
     pub fn set_metering(&self, on: bool) {
@@ -126,6 +131,9 @@ fn run(
             }
             Ok(Message::SetVolume(percent)) => change(&speaker, |to| to.set_volume(percent)),
             Ok(Message::SetMuted(muted)) => change(&speaker, |to| to.set_muted(muted)),
+            Ok(Message::SetMicrophoneMuted(muted)) => {
+                change(&microphone, |to| to.set_muted(muted));
+            }
             Ok(Message::DevicesChanged) => {
                 speaker = open(eRender);
                 microphone = open(eCapture);

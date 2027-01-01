@@ -11,7 +11,7 @@ use windows::{
             BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP,
         },
         UI::{
-            Shell::{IShellItemImageFactory, SIIGBF_ICONONLY},
+            Shell::{IShellItemImageFactory, SIIGBF, SIIGBF_ICONONLY, SIIGBF_THUMBNAILONLY},
             WindowsAndMessaging::{GetIconInfo, HICON, ICONINFO},
         },
     },
@@ -25,6 +25,8 @@ use crate::{
 
 /// Covers a magnified icon at 200% display scaling.
 const SIZE_PX: i32 = 96;
+/// Enough for the preview of a file on a large screen.
+const PICTURE_PX: i32 = 1024;
 /// The largest size many older programs have.
 const SMALL_SIZE_PX: i32 = 48;
 
@@ -54,10 +56,26 @@ impl Drop for Bitmap {
 pub fn icon_png(target: &LaunchTarget) -> Result<Vec<u8>> {
     let _com = ComGuard::new();
     let factory: IShellItemImageFactory = shell_item(target)?.cast()?;
-    let (mut width, mut height, mut pixels) = read_pixels(&Bitmap(image(&factory, SIZE_PX)?))?;
+    let (mut width, mut height, mut pixels) =
+        read_pixels(&Bitmap(image(&factory, SIZE_PX, SIIGBF_ICONONLY)?))?;
     if is_framed(width as usize, height as usize, &pixels) {
-        (width, height, pixels) = read_pixels(&Bitmap(image(&factory, SMALL_SIZE_PX)?))?;
+        let small = Bitmap(image(&factory, SMALL_SIZE_PX, SIIGBF_ICONONLY)?);
+        (width, height, pixels) = read_pixels(&small)?;
     }
+    to_straight_rgba(&mut pixels);
+    encode(&Picture {
+        width,
+        height,
+        pixels,
+    })
+}
+
+/// Fails for files that only have an icon.
+pub fn picture_png(target: &LaunchTarget) -> Result<Vec<u8>> {
+    let _com = ComGuard::new();
+    let factory: IShellItemImageFactory = shell_item(target)?.cast()?;
+    let bitmap = Bitmap(image(&factory, PICTURE_PX, SIIGBF_THUMBNAILONLY)?);
+    let (width, height, mut pixels) = read_pixels(&bitmap)?;
     to_straight_rgba(&mut pixels);
     encode(&Picture {
         width,
@@ -107,15 +125,19 @@ fn apply_mask(pixels: &mut [u8], mask: &[u8]) {
 
 /// The shell answers "pending" while it is still reading an icon for the first
 /// time, so it is asked again for a moment.
-fn image(factory: &IShellItemImageFactory, size: i32) -> windows::core::Result<HBITMAP> {
+fn image(
+    factory: &IShellItemImageFactory,
+    size: i32,
+    kind: SIIGBF,
+) -> windows::core::Result<HBITMAP> {
     let size = SIZE { cx: size, cy: size };
     for _ in 0..PENDING_RETRIES {
-        match unsafe { factory.GetImage(size, SIIGBF_ICONONLY) } {
+        match unsafe { factory.GetImage(size, kind) } {
             Err(error) if error.code() == PENDING => thread::sleep(PENDING_DELAY),
             result => return result,
         }
     }
-    unsafe { factory.GetImage(size, SIIGBF_ICONONLY) }
+    unsafe { factory.GetImage(size, kind) }
 }
 
 /// The shell puts icons that are too small for the requested size in the middle

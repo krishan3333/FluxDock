@@ -20,7 +20,8 @@ use windows::{
             Com::{IDataObject, DVASPECT_CONTENT, FORMATETC, TYMED_HGLOBAL},
             Ole::{
                 IDropTarget, IDropTarget_Impl, RegisterDragDrop, ReleaseStgMedium, RevokeDragDrop,
-                CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_NONE,
+                CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE,
+                DROPEFFECT_NONE,
             },
             SystemServices::MODIFIERKEYS_FLAGS,
         },
@@ -39,14 +40,17 @@ use crate::utils::{Error, Result};
 pub enum Dragged {
     /// In physical pixels within the window. The answer says whether files are
     /// welcome there. Anything else, such as a text, never is.
-    Over {
-        x: f32,
-        y: f32,
-        files: bool,
-    },
+    Over { x: f32, y: f32, files: bool },
     /// It went elsewhere, or the user gave up.
     Left,
-    Dropped(Vec<PathBuf>),
+    Dropped {
+        files: Vec<PathBuf>,
+        /// Where, as above.
+        x: f32,
+        y: f32,
+        /// The other program would let go of them.
+        movable: bool,
+    },
 }
 
 type Handler = Box<dyn Fn(Dragged) -> bool>;
@@ -104,18 +108,19 @@ fn answer(allowed: DROPEFFECT, welcome: bool) -> DROPEFFECT {
 }
 
 impl Target {
-    fn over(&self, point: &POINTL, effect: *mut DROPEFFECT) {
-        let files = self.files.get();
+    fn within(&self, point: &POINTL) -> (f32, f32) {
         let mut at = POINT {
             x: point.x,
             y: point.y,
         };
         let _ = unsafe { ScreenToClient(self.window, &mut at) };
-        let welcome = (self.handler)(Dragged::Over {
-            x: at.x as f32 + 0.5,
-            y: at.y as f32 + 0.5,
-            files,
-        });
+        (at.x as f32 + 0.5, at.y as f32 + 0.5)
+    }
+
+    fn over(&self, point: &POINTL, effect: *mut DROPEFFECT) {
+        let files = self.files.get();
+        let (x, y) = self.within(point);
+        let welcome = (self.handler)(Dragged::Over { x, y, files });
         let answered = answer(unsafe { *effect }, files && welcome);
         self.effect.set(answered);
         unsafe { *effect = answered };
@@ -154,15 +159,22 @@ impl IDropTarget_Impl for Target_Impl {
         &self,
         data: Ref<IDataObject>,
         _keys: MODIFIERKEYS_FLAGS,
-        _point: &POINTL,
+        point: &POINTL,
         effect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
+        let movable = unsafe { *effect }.contains(DROPEFFECT_MOVE);
         let answered = self.effect.replace(DROPEFFECT_NONE);
         // Said before anything can go wrong.
         unsafe { *effect = answered };
         let wanted = answered != DROPEFFECT_NONE;
-        let paths = data.as_ref().filter(|_| wanted).map(paths);
-        (self.handler)(paths.map_or(Dragged::Left, Dragged::Dropped));
+        let files = data.as_ref().filter(|_| wanted).map(paths);
+        let (x, y) = self.within(point);
+        (self.handler)(files.map_or(Dragged::Left, |files| Dragged::Dropped {
+            files,
+            x,
+            y,
+            movable,
+        }));
         Ok(())
     }
 }
@@ -241,7 +253,7 @@ mod tests {
                 WPARAM,
             },
             System::{
-                Ole::{DoDragDrop, IDropSource, IDropSource_Impl, OleInitialize, DROPEFFECT_MOVE},
+                Ole::{DoDragDrop, IDropSource, IDropSource_Impl, OleInitialize},
                 StationsAndDesktops::{
                     CreateDesktopW, GetThreadDesktop, GetUserObjectInformationW,
                     DESKTOP_CONTROL_FLAGS, UOI_NAME,
@@ -368,7 +380,7 @@ mod tests {
                 Dragged::Over { files: true, .. } => told.over.set(told.over.get() + 1),
                 Dragged::Over { .. } => told.other.set(told.other.get() + 1),
                 Dragged::Left => told.left.set(told.left.get() + 1),
-                Dragged::Dropped(paths) => told.dropped.borrow_mut().extend(paths),
+                Dragged::Dropped { files, .. } => told.dropped.borrow_mut().extend(files),
             }
             welcome
         })
@@ -472,7 +484,7 @@ mod tests {
         let target: IDropTarget = Target {
             window: HWND::default(),
             handler: Box::new(move |dragged| {
-                if let Dragged::Dropped(paths) = dragged {
+                if let Dragged::Dropped { files: paths, .. } = dragged {
                     count.set(count.get() + paths.len());
                 }
                 true

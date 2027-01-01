@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use serde::{Serialize, Serializer};
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -32,6 +34,8 @@ pub enum Error {
     UnknownDevice,
     #[error("The brightness of this screen cannot be changed")]
     Brightness,
+    #[error("{0}")]
+    Control(&'static str),
     #[error("It is no longer in the clipboard history")]
     ClipGone,
     #[error("That notification is no longer there")]
@@ -44,16 +48,34 @@ pub enum Error {
     FileGone,
     #[error("Its drive or network does not answer")]
     DriveSilent,
+    #[error("That cannot be put in the Recycle Bin from here")]
+    NotRecyclable,
+    #[error("This application cannot open files from the dock")]
+    OpenWith,
+    #[error("The recent items of this application could not be read")]
+    JumpList,
+    #[error("That item can no longer be opened")]
+    JumpItem,
     #[error("That address cannot be opened")]
     Address,
-    #[error("The weather service could not be reached")]
+    #[error("The service could not be reached")]
     Unreachable,
-    #[error("The weather service gave no usable answer")]
+    #[error("The service gave no usable answer")]
     BadAnswer,
     #[error("Turn on the weather first")]
     WeatherOff,
     #[error("Type between 2 and 80 letters")]
     PlaceName,
+    /// Anything else worth telling the user, in words for them.
+    #[error("{0}")]
+    Told(Cow<'static, str>),
+}
+
+impl Error {
+    /// For words that are always the same.
+    pub const fn told(text: &'static str) -> Self {
+        Self::Told(Cow::Borrowed(text))
+    }
 }
 
 /// Commands report errors to the UI as plain text.

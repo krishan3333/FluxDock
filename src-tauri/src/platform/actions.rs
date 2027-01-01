@@ -137,6 +137,13 @@ pub fn paste_into(handle: i64) -> Result<()> {
     }
 }
 
+/// Whether a key that global shortcuts begin with is held down.
+pub fn holds_modifier() -> bool {
+    [VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
+        .iter()
+        .any(|key| unsafe { GetAsyncKeyState(key.0.into()) } < 0)
+}
+
 /// Lets another program come to the front by itself, as after a click on it.
 pub(super) fn allow_foreground(process: u32) {
     unsafe {
@@ -263,15 +270,22 @@ fn snip_address(kind: Screenshot) -> String {
 #[serde(rename_all = "camelCase")]
 pub enum SystemPage {
     About,
+    Accessibility,
     Account,
     Apps,
     Battery,
     Bluetooth,
     Camera,
+    /// The list of screens and speakers Windows can play to.
+    Cast,
+    ColorFilters,
     Colors,
     DateTime,
     DefaultApps,
     Display,
+    Documents,
+    Downloads,
+    Hotspot,
     Keyboard,
     Language,
     /// Which programs may know where the computer is.
@@ -279,12 +293,15 @@ pub enum SystemPage {
     Microphone,
     Mixer,
     Mouse,
+    Music,
+    NearbySharing,
     Network,
     NightLight,
     Notifications,
     /// Which programs may read them.
     NotificationAccess,
     NotificationSettings,
+    Pictures,
     Printers,
     Privacy,
     QuickSettings,
@@ -302,26 +319,35 @@ pub enum SystemPage {
 pub fn open_page(page: SystemPage) -> Result<()> {
     let address = match page {
         SystemPage::About => "ms-settings:about",
+        SystemPage::Accessibility => "ms-settings:easeofaccess",
         SystemPage::Account => "ms-settings:yourinfo",
         SystemPage::Apps => "ms-settings:appsfeatures",
         SystemPage::Battery => "ms-settings:powersleep",
         SystemPage::Bluetooth => "ms-settings:bluetooth",
         SystemPage::Camera => "ms-settings:privacy-webcam",
+        SystemPage::Cast => "ms-settings-connectabledevices:devicediscovery",
+        SystemPage::ColorFilters => "ms-settings:easeofaccess-colorfilter",
         SystemPage::Colors => "ms-settings:colors",
         SystemPage::DateTime => "ms-settings:dateandtime",
         SystemPage::DefaultApps => "ms-settings:defaultapps",
         SystemPage::Display => "ms-settings:display",
+        SystemPage::Documents => "shell:Personal",
+        SystemPage::Downloads => "shell:Downloads",
+        SystemPage::Hotspot => "ms-settings:network-mobilehotspot",
         SystemPage::Keyboard => "ms-settings:typing",
         SystemPage::Language => "ms-settings:regionlanguage",
         SystemPage::Location => "ms-settings:privacy-location",
         SystemPage::Microphone => "ms-settings:privacy-microphone",
         SystemPage::Mixer => "ms-settings:apps-volume",
         SystemPage::Mouse => "ms-settings:mousetouchpad",
+        SystemPage::Music => "shell:My Music",
+        SystemPage::NearbySharing => "ms-settings:crossdevice",
         SystemPage::Network => "ms-settings:network-status",
         SystemPage::NightLight => "ms-settings:nightlight",
         SystemPage::Notifications => "ms-actioncenter:",
         SystemPage::NotificationAccess => "ms-settings:privacy-notifications",
         SystemPage::NotificationSettings => "ms-settings:notifications",
+        SystemPage::Pictures => "shell:My Pictures",
         SystemPage::Printers => "ms-settings:printers",
         SystemPage::Privacy => "ms-settings:privacy",
         SystemPage::QuickSettings => "ms-actioncenter:controlcenter/&showFooter=true",
@@ -342,16 +368,18 @@ pub fn open_page(page: SystemPage) -> Result<()> {
 pub enum PowerAction {
     Lock,
     Sleep,
+    Hibernate,
+    SignOut,
     Restart,
     ShutDown,
 }
 
 /// Programs with unsaved work are asked first, as from the Start menu.
 pub fn power(action: PowerAction) -> Result<()> {
-    let shut_down = |how: &str| -> Result<()> {
+    let shut_down = |how: &[&str]| -> Result<()> {
         let windows = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
         Command::new(Path::new(&windows).join("System32\\shutdown.exe"))
-            .args([how, "/t", "0"])
+            .args(how)
             .creation_flags(CREATE_NO_WINDOW.0)
             .spawn()?;
         Ok(())
@@ -361,14 +389,32 @@ pub fn power(action: PowerAction) -> Result<()> {
         PowerAction::Sleep => unsafe { SetSuspendState(false, false, false) }
             .then_some(())
             .ok_or(Error::Refused),
-        PowerAction::Restart => shut_down("/r"),
-        PowerAction::ShutDown => shut_down("/s"),
+        PowerAction::Hibernate => unsafe { SetSuspendState(true, false, false) }
+            .then_some(())
+            .ok_or(Error::Refused),
+        PowerAction::SignOut => shut_down(&["/l"]),
+        PowerAction::Restart => shut_down(&["/r", "/t", "0"]),
+        PowerAction::ShutDown => shut_down(&["/s", "/t", "0"]),
     }
 }
 
 /// Opens an address made by `utils::address`, in the program chosen for it.
 pub fn open_address(address: &str) -> Result<()> {
     open(&HSTRING::from(address), None, false)
+}
+
+/// Starts a program with something to open.
+pub(super) fn run(program: &Path, arguments: &str) -> Result<()> {
+    let (file, arguments) = (HSTRING::from(program), HSTRING::from(arguments));
+    let directory = program.parent().map(HSTRING::from);
+    execute(SHELLEXECUTEINFOW {
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(arguments.as_ptr()),
+        lpDirectory: directory
+            .as_ref()
+            .map_or(PCWSTR::null(), |directory| PCWSTR(directory.as_ptr())),
+        ..Default::default()
+    })
 }
 
 /// Opens a file in whatever program the user chose for its type.

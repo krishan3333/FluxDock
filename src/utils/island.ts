@@ -1,7 +1,19 @@
 import type { FocusTimer, InUse, IslandPreferences, Media, Notice } from "../types/ipc";
 
 /** Short-lived news, most important first. */
-export const GLANCES = ["volume", "inUse", "microphone", "battery", "notifications"] as const;
+export const GLANCES = [
+  "volume",
+  "brightness",
+  "capsLock",
+  "inUse",
+  "microphone",
+  "battery",
+  "event",
+  "bluetooth",
+  "bluetoothGone",
+  "wifi",
+  "notifications",
+] as const;
 export type Glance = (typeof GLANCES)[number];
 
 export type IslandMode = "expanded" | Glance | "reminder" | "finished" | "media" | "timer" | "idle";
@@ -49,13 +61,15 @@ export function timerIsActive({ phase }: FocusTimer): boolean {
 /**
  * Decides what the island shows. News covers ongoing activities without
  * replacing them: nothing is remembered here, so when the news times out the
- * activity underneath is simply what remains. With the island turned off, only a
- * reminder is shown, and nothing may cover it.
+ * activity underneath is simply what remains. With the island turned off, only
+ * reminders are shown, and nothing may cover those that wait for an answer.
  */
 export function islandMode({ expanded, glances, reminding, timer, media, listening, shows }: IslandInputs): IslandMode {
-  if (!shows.enabled) return reminding ? "reminder" : "idle";
+  // An event has a switch of its own, among the calendars.
+  const about = glances.includes("event");
+  if (!shows.enabled) return reminding ? "reminder" : about ? "event" : "idle";
   if (expanded) return "expanded";
-  const glance = GLANCES.find((kind) => glances.includes(kind) && shows[kind]);
+  const glance = GLANCES.find((kind) => glances.includes(kind) && (kind === "event" || shows[kind]));
   if (glance) return glance;
   if (reminding) return "reminder";
   if (timer.phase === "finished") return "finished";
@@ -80,10 +94,16 @@ export const REMINDER_HEIGHT = 48;
 
 const WIDTHS: Record<Exclude<IslandMode, "idle" | "media" | "expanded">, number> = {
   volume: 236,
+  brightness: 236,
+  capsLock: 158,
+  bluetooth: 264,
+  bluetoothGone: 264,
+  wifi: 248,
   inUse: 288,
   microphone: 188,
   battery: 172,
   notifications: 320,
+  event: 300,
   reminder: 400,
   finished: 164,
   timer: 124,
@@ -103,13 +123,15 @@ interface Devices {
   /** How many notifications are listed. */
   notices: number;
   reminding?: boolean;
+  /** The words of the song may be shown, which need more room than its name. */
+  lyrics?: boolean;
   height: number;
 }
 
 export function islandSize(
   mode: IslandMode,
   { timer, media }: Pick<IslandInputs, "timer" | "media">,
-  { hasVolume, microphoneMuted, awake, inUse, notices, reminding, height }: Devices,
+  { hasVolume, microphoneMuted, awake, inUse, notices, reminding, lyrics, height }: Devices,
 ): IslandSize {
   switch (mode) {
     case "expanded": {
@@ -126,7 +148,7 @@ export function islandSize(
     case "idle":
       return { width: (hasVolume ? 92 : height) + (microphoneMuted ? 24 : 0) + (awake ? 24 : 0), height };
     case "media":
-      return { width: timerIsActive(timer) ? 308 : 244, height };
+      return { width: (timerIsActive(timer) ? 308 : 244) + (lyrics ? 56 : 0), height };
     default:
       return { width: WIDTHS[mode], height };
   }

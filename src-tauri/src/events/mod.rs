@@ -5,14 +5,18 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{
     applications::{DockSnapshot, LauncherApp},
+    calendar::SoonView,
     clipboard::ClipView,
     dock::{DockState, PreferenceSnapshot, Surroundings},
+    gauges::{Language, Speed},
     island::{Battery, InUse, MediaView, TimerView, Volume},
-    notifications::NoticesView,
+    news::News,
+    notifications::{Counts, NoticesView},
     platform::{screen, user},
     shelf::ItemView,
     system::{Metrics, Network},
     todos::TodosView,
+    tools::ConvertView,
     weather::WeatherView,
 };
 
@@ -21,6 +25,10 @@ fn emit(app: &AppHandle, event: &str, payload: impl serde::Serialize + Clone) {
     if let Err(error) = app.emit(event, payload) {
         log::warn!("Could not send {event}: {error}");
     }
+}
+
+pub fn news(app: &AppHandle, news: &News) {
+    emit(app, "island:news", news);
 }
 
 pub fn snapshot(app: &AppHandle, snapshot: &DockSnapshot) {
@@ -68,6 +76,26 @@ pub fn toggle_launcher(app: &AppHandle) {
     emit(app, "launcher:toggle", ());
 }
 
+/// So was the one of the hub.
+pub fn toggle_hub(app: &AppHandle) {
+    emit(app, "hub:toggle", ());
+}
+
+/// The window switcher opens, or moves on to the next window.
+pub fn switch_windows(app: &AppHandle) {
+    emit(app, "switcher:next", ());
+}
+
+/// Shows what is selected in File Explorer.
+pub fn preview_file(app: &AppHandle) {
+    emit(app, "preview:toggle", ());
+}
+
+/// Alt+Shift and a digit: the application at that place in the dock, from 1.
+pub fn app_number(app: &AppHandle, number: u8) {
+    emit(app, "dock:app-number", number);
+}
+
 /// The clipboard history's global shortcut was pressed.
 pub fn toggle_clipboard(app: &AppHandle) {
     emit(app, "clipboard:toggle", ());
@@ -106,6 +134,19 @@ pub fn files_over(app: &AppHandle, x: f32, y: f32) {
     emit(app, "dock:files-over", Point { x, y });
 }
 
+#[derive(Clone, Serialize)]
+struct Landed {
+    ticket: u32,
+    #[serde(flatten)]
+    at: Point,
+}
+
+/// They were dropped there and wait for `finish_drop`.
+pub fn files_dropped(app: &AppHandle, ticket: u32, x: f32, y: f32) {
+    let at = Point { x, y };
+    emit(app, "dock:files-dropped", Landed { ticket, at });
+}
+
 /// They were dropped or went elsewhere.
 pub fn files_left(app: &AppHandle) {
     emit(app, "dock:files-left", ());
@@ -117,6 +158,23 @@ pub fn in_use(app: &AppHandle, in_use: &InUse) {
 
 pub fn awake(app: &AppHandle, awake: bool) {
     emit(app, "island:awake", awake);
+}
+
+/// Something went into the Recycle Bin or came out of it.
+pub fn bin(app: &AppHandle, full: bool) {
+    emit(app, "dock:bin", full);
+}
+
+pub fn badges(app: &AppHandle, counts: &Counts) {
+    emit(app, "dock:badges", counts);
+}
+
+pub fn language(app: &AppHandle, language: &Language) {
+    emit(app, "gauges:language", language);
+}
+
+pub fn speed(app: &AppHandle, speed: Speed) {
+    emit(app, "gauges:speed", speed);
 }
 
 /// Something else took the keyboard.
@@ -152,6 +210,15 @@ pub fn clock(app: &AppHandle) {
 
 pub fn preferences(app: &AppHandle, preferences: &PreferenceSnapshot) {
     emit(app, "dock:preferences", preferences);
+}
+
+pub fn converting(app: &AppHandle, view: &ConvertView) {
+    emit(app, "tools:converting", view);
+}
+
+/// Another picture is on the desktop.
+pub fn wallpapers(app: &AppHandle) {
+    emit(app, "wallpapers:changed", ());
 }
 
 pub fn surroundings(app: &AppHandle, surroundings: Surroundings) {
@@ -199,6 +266,21 @@ pub fn level(app: &AppHandle, level: f32) {
 
 pub fn media(app: &AppHandle, media: Option<MediaView>) {
     emit(app, "island:media", media);
+}
+
+/// Another program began or stopped to play. Whoever shows them asks for them.
+pub fn media_sources(app: &AppHandle) {
+    emit(app, "music:sources", ());
+}
+
+/// Events of the calendars the user follows were added, changed or removed.
+pub fn calendars(app: &AppHandle) {
+    emit(app, "calendar:changed", ());
+}
+
+/// An event begins soon.
+pub fn event_soon(app: &AppHandle, event: &SoonView) {
+    emit(app, "calendar:soon", event);
 }
 
 pub fn battery(app: &AppHandle, battery: Battery) {

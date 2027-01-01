@@ -1,10 +1,10 @@
-use std::marker::PhantomData;
+use std::{marker::PhantomData, sync::Once};
 
 use windows::{
     core::PWSTR,
     Win32::System::Com::{
-        CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT, COINIT_APARTMENTTHREADED,
-        COINIT_DISABLE_OLE1DDE, COINIT_MULTITHREADED,
+        CoIncrementMTAUsage, CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT,
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, COINIT_MULTITHREADED,
     },
 };
 
@@ -22,6 +22,14 @@ impl ComGuard {
 
     /// For threads that block while waiting instead of handling messages.
     pub fn multithreaded() -> Self {
+        // The bindings remember parts of WinRT for good. Those would be gone
+        // whenever the last thread like this ends, and the next use would crash.
+        static KEEP: Once = Once::new();
+        KEEP.call_once(|| {
+            if let Err(error) = unsafe { CoIncrementMTAUsage() } {
+                log::warn!("Could not keep COM ready: {error}");
+            }
+        });
         Self::with(COINIT_MULTITHREADED)
     }
 

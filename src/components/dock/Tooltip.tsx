@@ -26,7 +26,7 @@ export function Tooltip({ text, x }: { text: string; x: number }) {
       exit={{ opacity: 0, transition: fade }}
     >
       <div
-        className="border-line bg-surface max-w-60 truncate rounded-full border px-3 py-1 text-xs"
+        className="border-line bg-surface max-w-80 truncate rounded-full border px-3 py-1 text-xs"
         style={{ transform: `translateX(calc(-50% + ${shift}px))` }}
       >
         {text}

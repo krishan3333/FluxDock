@@ -6,13 +6,14 @@ import { dismissPreview } from "./previewStore";
 import type { Display, DockApp, DockPreferences, LauncherApp, Surroundings, TrayApp } from "../types/ipc";
 
 /** The small window above a widget. */
-export type CardKind = "performance" | "network" | "volume" | "battery" | "clock" | "weather" | "tray" | "shelf";
+export type CardKind = "performance" | "network" | "volume" | "battery" | "clock" | "weather" | "tray" | "shelf" | "language";
 
 export type Menu =
   | { kind: "card"; card: CardKind; anchor: number }
   | { kind: "app"; appId: string; anchor: number }
   | { kind: "tray"; app: TrayApp; anchor: number }
   | { kind: "dock"; anchor: number }
+  | { kind: "bin"; anchor: number }
   | { kind: "widgets"; anchor: number };
 
 interface DockStore {

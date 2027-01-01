@@ -5,11 +5,14 @@
 use std::{
     collections::HashMap,
     io::{self, BufRead, BufReader, Read, Write},
+    path::Path,
     process::{ChildStdin, Command, Stdio},
     sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant},
 };
+
+use serde::{Deserialize, Serialize};
 
 use super::icons;
 use crate::{
@@ -24,6 +27,13 @@ const PATIENCE: Duration = Duration::from_secs(15);
 const IDLE: Duration = Duration::from_secs(10);
 /// No icon is anywhere near this large, so the stream must be damaged.
 const MAX_BYTES: u32 = 16 * 1024 * 1024;
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+enum Want {
+    Icon,
+    /// What is in the file, as File Explorer shows it.
+    Picture,
+}
 
 type Answer = std::result::Result<Vec<u8>, String>;
 type Waiting = Arc<Mutex<HashMap<u64, mpsc::Sender<Answer>>>>;
@@ -54,18 +64,25 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// The icon as a PNG. Blocks until it is there.
 pub fn icon_png(target: &LaunchTarget) -> Result<Vec<u8>> {
     // Once more with a new process if this one fails.
-    ask(target).or_else(|_| ask(target))?.map_err(Error::Icon)
+    ask(target, Want::Icon)
+        .or_else(|_| ask(target, Want::Icon))?
+        .map_err(Error::Icon)
+}
+
+/// A large picture of what is in a file, for the kinds Windows can draw.
+pub fn picture_png(path: &Path) -> Result<Vec<u8>> {
+    ask(&LaunchTarget::Executable(path.into()), Want::Picture)?.map_err(Error::Icon)
 }
 
 /// Fails only when the worker does; an icon that cannot be read is an answer.
-fn ask(target: &LaunchTarget) -> Result<Answer> {
+fn ask(target: &LaunchTarget, want: Want) -> Result<Answer> {
     let (sender, answer) = mpsc::channel();
     let (id, waiting) = {
         let mut slot = lock(&SLOT);
         slot.next += 1;
         let id = slot.next;
         // Fails for names that are not proper Unicode.
-        let mut line = serde_json::to_vec(&(id, target))?;
+        let mut line = serde_json::to_vec(&(id, target, want))?;
         line.push(b'\n');
         if slot.worker.is_none() {
             slot.worker = Some(start()?);
@@ -179,15 +196,19 @@ pub fn run() -> bool {
     if std::env::args_os().nth(1).as_deref() != Some(std::ffi::OsStr::new(FLAG)) {
         return false;
     }
-    let (sender, requests) = mpsc::channel::<(u64, LaunchTarget)>();
+    let (sender, requests) = mpsc::channel::<(u64, LaunchTarget, Want)>();
     let requests = Arc::new(Mutex::new(requests));
     for _ in 0..THREADS {
         let requests = requests.clone();
         thread::spawn(move || loop {
-            let Ok((id, target)) = lock(&requests).recv() else {
+            let Ok((id, target, want)) = lock(&requests).recv() else {
                 return;
             };
-            let answer = icons::icon_png(&target).map_err(|error| error.to_string());
+            let answer = match want {
+                Want::Icon => icons::icon_png(&target),
+                Want::Picture => icons::picture_png(&target),
+            };
+            let answer = answer.map_err(|error| error.to_string());
             if write_answer(&mut io::stdout().lock(), id, &answer).is_err() {
                 return;
             }
