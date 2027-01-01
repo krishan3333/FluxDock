@@ -15,7 +15,7 @@
   <a href="assets/fluxdock.mp4?raw=true"><strong>Watch the 28-second tour</strong> (MP4, 6.5 MB)</a><br>
   <a href="download/FluxDock_0.2.0_x64-setup.exe?raw=true"><strong>Download 0.2.0</strong></a> (unsigned) ·
   <a href="#install">Install</a> ·
-  <a href="#whats-new">What's new</a>
+  <a href="#coming-in-030">Coming in 0.3.0</a>
 </p>
 
 > [!IMPORTANT]
@@ -52,7 +52,43 @@ Compare the result with the SHA-256 below. A match checks the file contents. It 
 
 </details>
 
-## What's new
+## Coming in 0.3.0
+
+The code here is ahead of the 0.2.0 download. [Build it from source](#build-from-source) to try what follows.
+
+![The hub over the desktop, open on its Controls page with sliders for volume and brightness and twelve switches](assets/hub.webp)
+
+### The hub
+
+Open the **sliders menu → Hub**, or give it a shortcut in **Settings → General → More shortcuts**. Hide the pages you do not need there, too.
+
+| Page | What it does |
+| --- | --- |
+| **Controls** | Volume, brightness of every screen, Wi-Fi, Bluetooth, Do not disturb, Night light, Dark mode, Energy saver, Airplane mode, hotspot, Nearby sharing, accessibility and projecting. |
+| **Music** | The player in the colours of the cover, with a bar to seek and lyrics that follow the song. |
+| **Notes** | Saved as you type, and encrypted. |
+| **Screen time** | How long you use each app, by day, week, month and year. |
+| **Activity** | What the processor, memory, graphics, disk and network are busy with, and a way to end a program. |
+| **Wallpapers** | Your own pictures, or eight collections from the web, with a new one every day if you like. |
+| **Tools** | Convert pictures, sound, video, PDFs and documents, take screenshots, pick a colour from the screen and copy text out of a picture. |
+| **AI** | Fourteen assistants, one click away in your browser. |
+
+### Start screen, windows and files
+
+- The launcher opens as a **Start screen** with the time, the weather, your pinned and new apps, recent files and folders. Typing now finds **files** as well.
+- Set a shortcut for the **window switcher** and for a **quick look** at the file that is selected in File Explorer.
+- Turn on <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>1</kbd> to <kbd>9</kbd> to open the apps in the dock.
+
+### The dock itself
+
+- **Right-click an app** for its recent files and tasks, as in the Windows taskbar, or to end it when it hangs.
+- **Drop a file on an app** to open it there. **Drag files out** of the shelf and the clipboard history.
+- Add a **Recycle Bin**, network speed, a microphone switch, the keyboard language or a corner that shows the desktop.
+- **Unread badges** count the notifications of each app.
+- The Dynamic Island tells of screen brightness, Bluetooth devices, Wi-Fi, Caps Lock and events of the **calendars** you follow.
+- **Settings → Advanced** backs up your settings, notes and to-dos, and brings them back.
+
+## What came with 0.2.0
 
 **FluxDock 0.2.0** adds reminders, a file shelf and per-app sound controls. The launcher can now switch windows, calculate answers and run commands.
 
@@ -72,7 +108,7 @@ The launcher also finds open windows, Windows settings and power commands. You c
 
 ### Files and clipboard
 
-- **File shelf** — Drop up to 50 files or folders onto the dock. Choose **Copy all**, then paste them into another folder. Quitting clears the shelf and leaves the originals in place. Dragging items back out is not supported yet.
+- **File shelf** — Drop up to 50 files or folders onto the dock. Choose **Copy all**, then paste them into another folder. Quitting clears the shelf and leaves the originals in place.
 - **Clipboard history** — Turn on **Settings → General → Remember what you copy**. Press <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> to search copied text, links, pictures and files. Press <kbd>Enter</kbd> to paste or <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to copy.
 
 ### Sound, power and widgets
@@ -84,7 +120,7 @@ The launcher also finds open windows, Windows settings and power commands. You c
 <details>
 <summary>Privacy, weather and notification settings</summary>
 
-Clipboard history, weather, lyrics, calendars and Windows notifications are off by default.
+Clipboard history, weather, lyrics, calendars, screen time, online wallpapers and Windows notifications are off by default.
 
 | Feature | What happens to your data |
 | --- | --- |
@@ -94,6 +130,11 @@ Clipboard history, weather, lyrics, calendars and Windows notifications are off 
 | Lyrics | Off by default. [LRCLIB](https://lrclib.net/) receives the title and artist of what plays, videos included, and your IP address, once for each song while its words are on screen. They are kept in memory only. |
 | Calendars | Only the links you paste are asked, every 30 minutes, and their sites see your IP address. Links are saved encrypted for your Windows account. Events are kept in memory only. |
 | Notes | Stored locally and encrypted for your Windows account. |
+| Screen time | Counted only while it is on, encrypted for your Windows account, and deleted after the time you choose. |
+| Wallpapers | Your own pictures stay on this computer. Once you allow online wallpapers, [Wallhaven](https://wallhaven.cc/), [Bing](https://www.bing.com/) and [Lorem Picsum](https://picsum.photos/) see your IP address and which collection you open. |
+| File search | Asks the index that Windows keeps. Nothing leaves this computer. |
+| Shelf | In memory, unless you choose to keep it. Then the list of files is saved encrypted. |
+| Backups | A backup is a readable file with your settings, notes and to-dos. Keep it somewhere safe. |
 | Assistants | Open in your browser. A question you type goes into the address of the page, or to the clipboard for services that do not take one. |
 | Notifications | Enable them in Windows and **Settings → Widgets**. Previews stay in memory and are suppressed during games, fullscreen apps and Do not disturb. Delivery with real incoming notifications still needs testing. |
 
@@ -168,6 +209,6 @@ Before publishing, put the signed installer in `download/`, run `npm run build:s
 
 ## License
 
-FluxDock is available under the [MIT License](LICENSE). Dependencies retain their [third-party licenses](THIRD-PARTY-NOTICES.txt).
+FluxDock is available under the [MIT License](LICENSE). Parts of it are adapted from [PixelPerch](https://github.com/Rover1218/PixelPerch) by Rover1218, also under the MIT License. Dependencies retain their [third-party licenses](THIRD-PARTY-NOTICES.txt).
 
 The demo uses FluxDock’s React components with sample apps, windows and media. The illustrated wallpapers and instrumental soundtrack were created for this tour.
