@@ -122,6 +122,14 @@ pub struct DockPreferences {
     pub clipboard: bool,
     /// Opens the clipboard history while that is on.
     pub clipboard_shortcut: String,
+    /// These do nothing, and take no keys from other programs, while empty.
+    pub hub_shortcut: String,
+    pub switcher_shortcut: String,
+    pub preview_shortcut: String,
+    /// Alt+Shift+1 to 9 open the applications in the dock.
+    pub app_numbers: bool,
+    /// The launcher lists files that were opened lately, as Windows keeps them.
+    pub recent_files: bool,
     /// The last duration chosen for the focus timer.
     pub timer_minutes: u32,
 
@@ -194,6 +202,11 @@ impl Default for DockPreferences {
             web_search: WebSearch::Google,
             clipboard: false,
             clipboard_shortcut: "Alt+Shift+V".into(),
+            hub_shortcut: String::new(),
+            switcher_shortcut: String::new(),
+            preview_shortcut: String::new(),
+            app_numbers: false,
+            recent_files: true,
             timer_minutes: 25,
             theme: Theme::System,
             accent_source: AccentSource::Custom,

@@ -76,6 +76,16 @@
     "allow-set-output",
     "allow-brightness",
     "allow-set-brightness",
+    "allow-find-files",
+    "allow-recent-files",
+    "allow-open-found",
+    "allow-show-found",
+    "allow-new-apps",
+    "allow-open-windows",
+    "allow-shortcut-held",
+    "allow-selected-file",
+    "allow-nearby-file",
+    "allow-preview-picture",
     "allow-restart-app",
     "allow-quit-app"
   ]

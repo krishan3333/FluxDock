@@ -43,6 +43,18 @@ impl Visibility {
     }
 }
 
+/// A window in the switcher.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenWindow {
+    handle: i64,
+    title: String,
+    app_id: String,
+    app_name: String,
+    minimized: bool,
+    active: bool,
+}
+
 /// What the desktop around the dock looks like.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -283,6 +295,25 @@ impl DockState {
         let live = self.live();
         let window = live.windows.iter().find(|window| window.app.id == id);
         window.map(|window| window.window.handle)
+    }
+
+    /// The active one, then topmost first, with the minimised ones at the end.
+    pub fn open_windows(&self) -> Vec<OpenWindow> {
+        let live = self.live();
+        let mut windows: Vec<_> = live
+            .windows
+            .iter()
+            .map(|RunningWindow { app, window }| OpenWindow {
+                handle: window.handle,
+                title: window.title.clone(),
+                app_id: app.id.clone(),
+                app_name: app.name.clone(),
+                minimized: window.minimized,
+                active: window.active,
+            })
+            .collect();
+        windows.sort_by_key(|window| (!window.active, window.minimized));
+        windows
     }
 
     /// Guards against the UI naming a window the dock does not list.

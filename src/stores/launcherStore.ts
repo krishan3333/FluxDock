@@ -6,7 +6,7 @@ import { useDockStore } from "./dockStore";
 import { useIslandStore } from "./islandStore";
 import { dismissPreview } from "./previewStore";
 
-export type LauncherView = "search" | "clipboard" | "hub";
+export type LauncherView = "search" | "clipboard" | "hub" | "switcher" | "preview";
 
 interface LauncherStore {
   open: boolean;
@@ -55,6 +55,8 @@ export function openLauncher(view: LauncherView = "search") {
   useIslandStore.getState().setExpanded(false);
   setState({ open: true, view, dockFocused: false, problem: null });
   report(dock.takeFocus());
+  // These show windows and files, not applications.
+  if (view === "switcher" || view === "preview") return;
   launcher
     .state()
     .then(setState)
@@ -150,6 +152,11 @@ async function loadPicture() {
 export async function connectLauncher(): Promise<void> {
   await Promise.all([
     on("launcher:toggle", toggleLauncher),
+    on("hub:toggle", toggleHub),
+    on("dock:app-number", (number) => {
+      const app = useDockStore.getState().apps[number - 1];
+      if (app) report(dock.activate(app.id));
+    }),
     on("clipboard:toggle", toggleClipboard),
     on("launcher:close", loseFocus),
     on("launcher:apps", (apps) => setState({ apps })),

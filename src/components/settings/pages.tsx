@@ -16,6 +16,7 @@ import { showPiece } from "../../utils/places";
 import { WIDGETS } from "../../utils/widgets";
 import { hasBackground } from "../../utils/appearance";
 import { AppImage } from "../common/AppImage";
+import { HUB_PAGES } from "../hub/tabs";
 import { ShortcutButton } from "../launcher/ShortcutButton";
 import { AppPicker } from "./AppPicker";
 import { Button, Card, RangeRow, Row, Segmented, Switch, SwitchRow } from "./controls";
@@ -101,6 +102,59 @@ export function General() {
             onChange={(webSearch) => change({ webSearch })}
           />
         </Row>
+        <SwitchRow
+          title="Show recent files"
+          hint="From the list Windows keeps itself"
+          checked={preferences.recentFiles}
+          onChange={(recentFiles) => change({ recentFiles })}
+        />
+      </Card>
+      <Card title="More shortcuts">
+        <Row title="Switch windows" hint="Hold the first key and press the other again for the next window">
+          <ShortcutButton name="switcherShortcut" />
+        </Row>
+        <Row title="Preview a file" hint="Shows the file that is selected in File Explorer">
+          <ShortcutButton name="previewShortcut" />
+        </Row>
+        <Row title="Open the hub">
+          <ShortcutButton name="hubShortcut" />
+        </Row>
+        <SwitchRow
+          title="Open dock apps with Alt+Shift+1 to 9"
+          hint="In the order of the dock"
+          checked={preferences.appNumbers}
+          onChange={(appNumbers) => change({ appNumbers })}
+        />
+      </Card>
+      <Card title="Hub">
+        <div role="group" aria-label="Pages of the hub" className="flex flex-wrap gap-2 px-4 py-3.5">
+          {HUB_PAGES.map(({ tab, name, icon: Icon }) => {
+            const shown = !preferences.hiddenTabs.includes(tab);
+            return (
+              <button
+                key={tab}
+                type="button"
+                role="switch"
+                aria-checked={shown}
+                // One page has to stay.
+                disabled={shown && preferences.hiddenTabs.length === HUB_PAGES.length - 1}
+                className={`flex h-8 items-center gap-2 rounded-full px-3 text-[12px] transition-colors duration-150 ${
+                  shown ? "bg-accent text-on-accent font-semibold" : "text-ink-muted hover:text-ink bg-tint/8"
+                }`}
+                onClick={() =>
+                  change({
+                    hiddenTabs: shown
+                      ? [...preferences.hiddenTabs, tab]
+                      : preferences.hiddenTabs.filter((other) => other !== tab),
+                  })
+                }
+              >
+                <Icon size={14} strokeWidth={2} />
+                {name}
+              </button>
+            );
+          })}
+        </div>
       </Card>
       <Card title="Clipboard history">
         <SwitchRow

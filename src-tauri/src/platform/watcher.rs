@@ -28,8 +28,8 @@ use windows::{
             Input::{
                 GetRawInputData,
                 KeyboardAndMouse::{
-                    GetAsyncKeyState, RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS,
-                    MOD_NOREPEAT, VIRTUAL_KEY, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+                    GetAsyncKeyState, RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT,
+                    MOD_NOREPEAT, MOD_SHIFT, VIRTUAL_KEY, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
                 },
                 RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER,
                 RIDEV_INPUTSINK, RIDEV_REMOVE, RID_INPUT,
@@ -99,23 +99,35 @@ const RESERVE_SHORTCUT: u32 = WM_APP + 3;
 const CHECK_FOREGROUND: u32 = WM_APP + 4;
 const FINISH_SHORTCUT: u32 = WM_APP + 5;
 const RELEASE_SHORTCUT: u32 = WM_APP + 6;
+const SET_NUMBERS: u32 = WM_APP + 7;
+
+/// Registrations for the digits follow these of the other shortcuts.
+const NUMBER_IDS: i32 = 100;
 
 /// What a global shortcut opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hotkey {
     Launcher,
     Clipboard,
+    Hub,
+    Switcher,
+    Preview,
 }
 
 impl Hotkey {
-    const ALL: [Self; 2] = [Self::Launcher, Self::Clipboard];
+    const COUNT: usize = 5;
+    const ALL: [Self; Self::COUNT] = [
+        Self::Launcher,
+        Self::Clipboard,
+        Self::Hub,
+        Self::Switcher,
+        Self::Preview,
+    ];
 
     /// Each has two registrations, so that one can replace the other.
     fn ids(self) -> [i32; 2] {
-        match self {
-            Self::Launcher => [1, 2],
-            Self::Clipboard => [3, 4],
-        }
+        let first = self as i32 * 2 + 1;
+        [first, first + 1]
     }
 }
 
@@ -194,6 +206,8 @@ pub enum ShellEvent {
     ClockChanged,
     /// A global shortcut was pressed.
     Shortcut(Hotkey),
+    /// Alt+Shift and a digit from 1 to 9.
+    Number(u8),
 }
 
 type Handler = Box<dyn Fn(ShellEvent)>;
@@ -213,7 +227,8 @@ struct Context {
     settle_pending: Cell<bool>,
     fullscreen: Cell<bool>,
     fullscreen_pending: Cell<bool>,
-    shortcuts: [Shortcuts; 2],
+    shortcuts: [Shortcuts; Hotkey::COUNT],
+    numbers: Cell<bool>,
     /// Present while the load widgets are on screen.
     sampler: RefCell<Option<Sampler>>,
     /// Follows the active application's windows as they move and resize.
@@ -295,6 +310,11 @@ impl Watcher {
         self.post(RELEASE_SHORTCUT, hotkey as usize);
     }
 
+    /// Takes Alt+Shift+1 to Alt+Shift+9, or gives them back.
+    pub fn set_numbers(self, on: bool) {
+        self.post(SET_NUMBERS, usize::from(on));
+    }
+
     fn post(self, message: u32, value: usize) {
         let window = hwnd(self.window);
         if let Err(error) = unsafe { PostMessageW(Some(window), message, WPARAM(value), LPARAM(0)) }
@@ -374,6 +394,7 @@ fn start(regions: Arc<HitRegions>, handler: Handler) -> windows::core::Result<HW
                 fullscreen: Cell::new(false),
                 fullscreen_pending: Cell::new(false),
                 shortcuts: Hotkey::ALL.map(Shortcuts::new),
+                numbers: Cell::new(false),
                 sampler: RefCell::default(),
                 location_hook: Cell::default(),
                 followed: Cell::new(0),
@@ -526,6 +547,10 @@ impl Context {
                     self.unregister(id);
                 }
             }
+            SET_NUMBERS => self.set_numbers(wparam.0 != 0),
+            WM_HOTKEY if (NUMBER_IDS + 1..=NUMBER_IDS + 9).contains(&(wparam.0 as i32)) => {
+                (self.handler)(ShellEvent::Number((wparam.0 as i32 - NUMBER_IDS) as u8));
+            }
             WM_HOTKEY => {
                 let pressed = Hotkey::ALL
                     .into_iter()
@@ -596,6 +621,28 @@ impl Context {
             _ => {}
         }
         None
+    }
+
+    /// Another program may have some of them, which then stay with it.
+    fn set_numbers(&self, on: bool) {
+        if self.numbers.replace(on) == on {
+            return;
+        }
+        for digit in 1..=9 {
+            let id = NUMBER_IDS + digit;
+            unsafe {
+                if on {
+                    let key = u32::from(b'0') + digit as u32;
+                    let modifiers = MOD_ALT | MOD_SHIFT | MOD_NOREPEAT;
+                    if let Err(error) = RegisterHotKey(Some(self.window), id, modifiers, key) {
+                        log::warn!("Alt+Shift+{digit} is not available: {error}");
+                    }
+                } else {
+                    // Fails for those that were not available.
+                    let _ = UnregisterHotKey(Some(self.window), id);
+                }
+            }
+        }
     }
 
     fn unregister(&self, id: i32) {
@@ -900,7 +947,7 @@ mod shortcut_tests {
 
     #[test]
     fn each_shortcut_has_its_own_registrations() {
-        let [launcher, clipboard] = Hotkey::ALL.map(Shortcuts::new);
+        let [launcher, clipboard, ..] = Hotkey::ALL.map(Shortcuts::new);
         let key = "Ctrl+K".parse().unwrap();
         assert!(launcher.reserve(key, |id| id == 1));
         assert!(clipboard.reserve(key, |id| id == 3));

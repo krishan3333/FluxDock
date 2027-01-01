@@ -14,15 +14,17 @@ use tauri::{ipc::Response, AppHandle, Manager, State};
 use crate::{
     applications::{primary_action, DockSnapshot, LaunchTarget, LauncherApp, PrimaryAction},
     clipboard::{ClipView, Clipboard, Content},
-    dock::{refresh_surroundings, window, DockState, PreferenceSnapshot, Surroundings},
+    dock::{refresh_surroundings, window, DockState, OpenWindow, PreferenceSnapshot, Surroundings},
     events::{self, DisplayView},
+    files::Files,
     island::{Island, IslandView, MediaAction, TimerAction},
     notifications::{self, Access, NoticesView, Notifications},
     platform::{
         actions::{self, PowerAction, Screenshot, SystemPage},
         awake, brightness, clipboard as board,
         hit_test::Region,
-        icon_worker, mixer, notifications as native_notifications, notify_area, power, startup,
+        icon_worker, mixer, new_apps, notifications as native_notifications, notify_area, power,
+        startup,
         thumbnails::{self, Preview, SourceSize},
         user,
         watcher::{Hotkey, Watcher},
@@ -30,6 +32,7 @@ use crate::{
     },
     settings::{self, DockPreferences},
     shelf::{ItemView, Shelf},
+    shortcuts,
     system::{
         self, BatteryDetails, MixerView, RadioName, Radios, System, SystemView, TrayApp, TrayClick,
         WifiNetwork,
@@ -96,8 +99,13 @@ pub fn app_icon(
     notifications: State<Notifications>,
     app: AppHandle,
     shelf: State<Shelf>,
+    files: State<Files>,
     id: String,
 ) -> Result<Response> {
+    if let Some(id) = id.strip_prefix("found:").and_then(|id| id.parse().ok()) {
+        let file = LaunchTarget::Executable(files.path(id)?);
+        return Ok(Response::new(icon_worker::icon_png(&file)?));
+    }
     if let Some(id) = id.strip_prefix("shelf:").and_then(|id| id.parse().ok()) {
         let file = LaunchTarget::Executable(shelf.existing(&app, id)?);
         return Ok(Response::new(icon_worker::icon_png(&file)?));
@@ -283,7 +291,9 @@ pub fn change_preferences(
     let reset = matches!(source, ChangeSource::Reset);
     let mut new = edit(&old)?;
     let save = |preferences: &DockPreferences| {
-        save_with_clipboard_shortcut(app, &state, &old, preferences)
+        shortcuts::save_with(app, &old, preferences, &|| {
+            save_with_clipboard_shortcut(app, &state, &old, preferences)
+        })
     };
     if new.launcher_shortcut != old.launcher_shortcut {
         let shortcut = new.launcher_shortcut.parse()?;
@@ -312,6 +322,9 @@ pub fn change_preferences(
     }
     if new.clipboard != old.clipboard {
         app.state::<Clipboard>().set_active(app, new.clipboard);
+    }
+    if new.app_numbers != old.app_numbers {
+        app.state::<Watcher>().set_numbers(new.app_numbers);
     }
     if new.island != old.island {
         notifications::refresh(app);
@@ -472,6 +485,24 @@ pub fn launcher_state(app: AppHandle, state: State<DockState>) -> Result<Launche
         shortcut_ready: state.shortcut_ready.load(Ordering::Relaxed),
         clipboard_shortcut_ready: state.clipboard_shortcut_ready.load(Ordering::Relaxed),
     })
+}
+
+/// The identifiers of those that were installed lately, latest first.
+#[tauri::command(async)]
+pub fn new_apps(state: State<DockState>) -> Vec<String> {
+    new_apps::installed_lately(&state.installed().0)
+}
+
+/// Every open window, the one used last first.
+#[tauri::command(async)]
+pub fn open_windows(state: State<DockState>) -> Vec<OpenWindow> {
+    state.open_windows()
+}
+
+/// Whether the keys of the shortcut that was just pressed are still down.
+#[tauri::command]
+pub fn shortcut_held() -> bool {
+    actions::holds_modifier()
 }
 
 /// Returns the picture's own bytes; empty when there is none.

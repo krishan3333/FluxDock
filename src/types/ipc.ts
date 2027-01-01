@@ -55,6 +55,14 @@ export interface DockPreferences {
   clipboard: boolean;
   /** Opens the clipboard history while that is on. */
   clipboardShortcut: string;
+  /** These do nothing, and take no keys from other programs, while empty. */
+  hubShortcut: string;
+  switcherShortcut: string;
+  previewShortcut: string;
+  /** Alt+Shift+1 to 9 open the applications in the dock. */
+  appNumbers: boolean;
+  /** The launcher lists files that were opened lately, as Windows keeps them. */
+  recentFiles: boolean;
   /** The last duration chosen for the focus timer. */
   timerMinutes: number;
 
@@ -118,7 +126,7 @@ export type WebPlace = "google" | "bing" | "duckDuckGo";
 /** `site` means that the text is an address already. */
 export type Place = WebPlace | "files" | "site";
 
-export type PowerAction = "lock" | "sleep" | "restart" | "shutDown";
+export type PowerAction = "lock" | "sleep" | "hibernate" | "signOut" | "restart" | "shutDown";
 
 /** Something that was copied. */
 export interface Clip {
@@ -354,6 +362,36 @@ export interface LauncherApp {
   name: string;
 }
 
+/** A file or folder the launcher found. Its icon is that of `found:<id>`. */
+export interface FoundFile {
+  id: number;
+  name: string;
+  /** Where it is. */
+  folder: string;
+  isFolder: boolean;
+}
+
+export interface FilePreview {
+  file: FoundFile;
+  size: number | null;
+  /** Milliseconds since 1970. */
+  modified: number | null;
+  /** The beginning of a file that is nothing but text. */
+  text: string | null;
+  /** What is in a folder; those ending in a backslash are folders themselves. */
+  entries: string[] | null;
+}
+
+/** A window in the switcher, the active one first. */
+export interface OpenWindow {
+  handle: number;
+  title: string;
+  appId: string;
+  appName: string;
+  minimized: boolean;
+  active: boolean;
+}
+
 export interface LauncherState {
   apps: LauncherApp[];
   /** Identifiers, latest first. */
@@ -465,17 +503,21 @@ export type SystemPage =
   | "dateTime"
   | "defaultApps"
   | "display"
+  | "documents"
+  | "downloads"
   | "keyboard"
   | "language"
   | "location"
   | "microphone"
   | "mixer"
   | "mouse"
+  | "music"
   | "network"
   | "nightLight"
   | "notifications"
   | "notificationAccess"
   | "notificationSettings"
+  | "pictures"
   | "printers"
   | "privacy"
   | "quickSettings"

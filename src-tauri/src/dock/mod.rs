@@ -3,7 +3,7 @@
 mod state;
 pub mod window;
 
-pub use state::{DockState, PreferenceSnapshot, Surroundings, Visibility};
+pub use state::{DockState, OpenWindow, PreferenceSnapshot, Surroundings, Visibility};
 
 use std::thread;
 

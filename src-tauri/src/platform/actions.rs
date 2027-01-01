@@ -137,6 +137,13 @@ pub fn paste_into(handle: i64) -> Result<()> {
     }
 }
 
+/// Whether a key that global shortcuts begin with is held down.
+pub fn holds_modifier() -> bool {
+    [VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
+        .iter()
+        .any(|key| unsafe { GetAsyncKeyState(key.0.into()) } < 0)
+}
+
 /// Lets another program come to the front by itself, as after a click on it.
 pub(super) fn allow_foreground(process: u32) {
     unsafe {
@@ -272,6 +279,8 @@ pub enum SystemPage {
     DateTime,
     DefaultApps,
     Display,
+    Documents,
+    Downloads,
     Keyboard,
     Language,
     /// Which programs may know where the computer is.
@@ -279,12 +288,14 @@ pub enum SystemPage {
     Microphone,
     Mixer,
     Mouse,
+    Music,
     Network,
     NightLight,
     Notifications,
     /// Which programs may read them.
     NotificationAccess,
     NotificationSettings,
+    Pictures,
     Printers,
     Privacy,
     QuickSettings,
@@ -311,17 +322,21 @@ pub fn open_page(page: SystemPage) -> Result<()> {
         SystemPage::DateTime => "ms-settings:dateandtime",
         SystemPage::DefaultApps => "ms-settings:defaultapps",
         SystemPage::Display => "ms-settings:display",
+        SystemPage::Documents => "shell:Personal",
+        SystemPage::Downloads => "shell:Downloads",
         SystemPage::Keyboard => "ms-settings:typing",
         SystemPage::Language => "ms-settings:regionlanguage",
         SystemPage::Location => "ms-settings:privacy-location",
         SystemPage::Microphone => "ms-settings:privacy-microphone",
         SystemPage::Mixer => "ms-settings:apps-volume",
         SystemPage::Mouse => "ms-settings:mousetouchpad",
+        SystemPage::Music => "shell:My Music",
         SystemPage::Network => "ms-settings:network-status",
         SystemPage::NightLight => "ms-settings:nightlight",
         SystemPage::Notifications => "ms-actioncenter:",
         SystemPage::NotificationAccess => "ms-settings:privacy-notifications",
         SystemPage::NotificationSettings => "ms-settings:notifications",
+        SystemPage::Pictures => "shell:My Pictures",
         SystemPage::Printers => "ms-settings:printers",
         SystemPage::Privacy => "ms-settings:privacy",
         SystemPage::QuickSettings => "ms-actioncenter:controlcenter/&showFooter=true",
@@ -342,16 +357,18 @@ pub fn open_page(page: SystemPage) -> Result<()> {
 pub enum PowerAction {
     Lock,
     Sleep,
+    Hibernate,
+    SignOut,
     Restart,
     ShutDown,
 }
 
 /// Programs with unsaved work are asked first, as from the Start menu.
 pub fn power(action: PowerAction) -> Result<()> {
-    let shut_down = |how: &str| -> Result<()> {
+    let shut_down = |how: &[&str]| -> Result<()> {
         let windows = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
         Command::new(Path::new(&windows).join("System32\\shutdown.exe"))
-            .args([how, "/t", "0"])
+            .args(how)
             .creation_flags(CREATE_NO_WINDOW.0)
             .spawn()?;
         Ok(())
@@ -361,8 +378,12 @@ pub fn power(action: PowerAction) -> Result<()> {
         PowerAction::Sleep => unsafe { SetSuspendState(false, false, false) }
             .then_some(())
             .ok_or(Error::Refused),
-        PowerAction::Restart => shut_down("/r"),
-        PowerAction::ShutDown => shut_down("/s"),
+        PowerAction::Hibernate => unsafe { SetSuspendState(true, false, false) }
+            .then_some(())
+            .ok_or(Error::Refused),
+        PowerAction::SignOut => shut_down(&["/l"]),
+        PowerAction::Restart => shut_down(&["/r", "/t", "0"]),
+        PowerAction::ShutDown => shut_down(&["/s", "/t", "0"]),
     }
 }
 

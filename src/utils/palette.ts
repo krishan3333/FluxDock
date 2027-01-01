@@ -1,6 +1,7 @@
-import type { DockApp, HubTab, LauncherApp, Place, PowerAction, Screenshot, SystemPage, WebPlace, When } from "../types/ipc";
+import type { DockApp, FoundFile, HubTab, LauncherApp, Place, PowerAction, Screenshot, SystemPage, WebPlace, When } from "../types/ipc";
 import { calculate, formatNumber, tidy } from "./calculate";
 import { convert } from "./convert";
+import { shortFolder } from "./files";
 import { score, search } from "./fuzzy";
 import { todoRows } from "./reminders";
 
@@ -14,6 +15,7 @@ export type Action =
   | { kind: "mute"; muted: boolean }
   | { kind: "awake"; on: boolean }
   | { kind: "power"; action: PowerAction }
+  | { kind: "file"; id: number }
   | { kind: "page"; page: SystemPage }
   | { kind: "place"; place: Place; text: string }
   | { kind: "clipboard" }
@@ -82,6 +84,22 @@ const page = (name: string, page: SystemPage, also?: string): Command => ({
   action: { kind: "page", page },
 });
 
+export const fileRow = (file: FoundFile): Row => ({
+  id: `file-${file.id}`,
+  title: file.name,
+  detail: shortFolder(file.folder),
+  hint: "Open",
+  appId: `found:${file.id}`,
+  action: { kind: "file", id: file.id },
+});
+
+/** Files arrive a moment later, so they go below what is there already. */
+export function withFiles(sections: readonly Section[], found: readonly FoundFile[]): Section[] {
+  if (found.length === 0) return [...sections];
+  const files: Section = { kind: "rows", title: "Files", rows: found.map(fileRow) };
+  return [...sections.slice(0, -1), files, ...sections.slice(-1)];
+}
+
 const COMMANDS: readonly Command[] = [
   { name: "Clipboard history", also: "paste copied", action: { kind: "clipboard" } },
   { name: "To-do list", also: "todo list tasks reminders calendar", action: { kind: "todoList" } },
@@ -90,6 +108,8 @@ const COMMANDS: readonly Command[] = [
   { name: "Screenshot of a window", also: "snip window capture snipping tool", hint: "Snipping Tool", action: { kind: "screenshot", what: "window" } },
   { name: "Lock", also: "lock screen", action: { kind: "power", action: "lock" } },
   { name: "Sleep", also: "suspend standby", action: { kind: "power", action: "sleep" } },
+  { name: "Hibernate", also: "suspend", action: { kind: "power", action: "hibernate" } },
+  { name: "Sign out", also: "log off logout", action: { kind: "power", action: "signOut" }, confirm: true },
   { name: "Restart the computer", also: "reboot", action: { kind: "power", action: "restart" }, confirm: true },
   { name: "Shut down the computer", also: "power off turn off", action: { kind: "power", action: "shutDown" }, confirm: true },
   { name: "Show desktop", also: "minimise minimize everything", action: { kind: "showDesktop" } },

@@ -1,18 +1,23 @@
-import { Keyboard } from "lucide-react";
+import { Keyboard, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useDockStore } from "../../stores/dockStore";
 import { useLauncherStore } from "../../stores/launcherStore";
 import { shortcutFrom } from "../../utils/shortcut";
 
-type Name = "launcherShortcut" | "clipboardShortcut";
+type Name = "launcherShortcut" | "clipboardShortcut" | "hubShortcut" | "switcherShortcut" | "previewShortcut";
 
-const READY = { launcherShortcut: "shortcutReady", clipboardShortcut: "clipboardShortcutReady" } as const;
+/** The others were refused at once if another program had them. */
+const READY: Partial<Record<Name, "shortcutReady" | "clipboardShortcutReady">> = {
+  launcherShortcut: "shortcutReady",
+  clipboardShortcut: "clipboardShortcutReady",
+};
 
 /** Shows a global shortcut and records a new one. */
 export function ShortcutButton({ name = "launcherShortcut" }: { name?: Name }) {
   const shortcut = useDockStore((state) => state.preferences[name]);
   const setPreferences = useDockStore((state) => state.setPreferences);
-  const available = useLauncherStore((state) => state[READY[name]]);
+  const ready = READY[name];
+  const available = useLauncherStore((state) => !ready || state[ready]);
   const [recording, setRecording] = useState(false);
 
   useEffect(() => {
@@ -25,26 +30,41 @@ export function ShortcutButton({ name = "launcherShortcut" }: { name?: Name }) {
       if (!keys) return;
       setRecording(false);
       setPreferences({ [name]: keys }).then(
-        () => useLauncherStore.setState({ [READY[name]]: true, problem: null }),
+        () => useLauncherStore.setState({ ...(ready && { [ready]: true }), problem: null }),
         (error: unknown) => useLauncherStore.setState({ problem: String(error) }),
       );
     };
     // Before the search box sees it.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [name, recording, setPreferences]);
+  }, [name, ready, recording, setPreferences]);
 
-  return (
+  const button = (
     <button
       type="button"
-      aria-label={recording ? "Press the new shortcut" : `Change the shortcut, now ${shortcut}`}
+      aria-label={recording ? "Press the new shortcut" : shortcut ? `Change the shortcut, now ${shortcut}` : "Set a shortcut"}
       className={`flex h-8 items-center gap-2 rounded-lg px-2.5 text-[11px] transition-colors duration-100 hover:bg-tint/8 ${
         recording ? "text-accent" : available ? "text-ink-muted" : "text-warning"
       }`}
       onClick={() => setRecording(!recording)}
     >
       <Keyboard size={15} strokeWidth={1.75} />
-      {recording ? "Press new shortcut" : available ? shortcut : `${shortcut} is taken`}
+      {recording ? "Press new shortcut" : !shortcut ? "Set a shortcut" : available ? shortcut : `${shortcut} is taken`}
     </button>
+  );
+  // Those with a button or a command of their own can do without.
+  if (ready || !shortcut || recording) return button;
+  return (
+    <div className="flex items-center">
+      {button}
+      <button
+        type="button"
+        aria-label={`Remove the shortcut ${shortcut}`}
+        className="text-ink-muted hover:text-ink grid size-8 place-items-center rounded-lg transition-colors duration-100 hover:bg-tint/8"
+        onClick={() => void setPreferences({ [name]: "" })}
+      >
+        <X size={14} />
+      </button>
+    </div>
   );
 }

@@ -20,18 +20,20 @@ interface PanelProps {
   label: string;
   width?: number;
   height?: number;
+  /** In the middle of the screen, wherever the dock is. */
+  centered?: boolean;
   onKeyDown: (event: KeyboardEvent) => void;
   children: ReactNode;
 }
 
 /** The large window above the dock that takes the keyboard. */
-export function Panel({ label, width = WIDTH, height = HEIGHT, onKeyDown, children }: PanelProps) {
+export function Panel({ label, width = WIDTH, height = HEIGHT, centered, onKeyDown, children }: PanelProps) {
   const element = useRef<HTMLElement>(null);
   const isPresent = useIsPresent();
   const { fade } = useMotionTokens();
   // Above its button when that is at the edge of the screen.
   const alignment = useDockStore(({ preferences: { places, alignment } }) =>
-    places.left.includes("launcher") ? "left" : places.right.includes("launcher") ? "right" : alignment,
+    centered ? "center" : places.left.includes("launcher") ? "left" : places.right.includes("launcher") ? "right" : alignment,
   );
 
   // Windows' blur cannot fade, so the panel is solid while it comes and goes and

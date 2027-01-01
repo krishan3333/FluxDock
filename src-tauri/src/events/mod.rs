@@ -68,6 +68,26 @@ pub fn toggle_launcher(app: &AppHandle) {
     emit(app, "launcher:toggle", ());
 }
 
+/// So was the one of the hub.
+pub fn toggle_hub(app: &AppHandle) {
+    emit(app, "hub:toggle", ());
+}
+
+/// The window switcher opens, or moves on to the next window.
+pub fn switch_windows(app: &AppHandle) {
+    emit(app, "switcher:next", ());
+}
+
+/// Shows what is selected in File Explorer.
+pub fn preview_file(app: &AppHandle) {
+    emit(app, "preview:toggle", ());
+}
+
+/// Alt+Shift and a digit: the application at that place in the dock, from 1.
+pub fn app_number(app: &AppHandle, number: u8) {
+    emit(app, "dock:app-number", number);
+}
+
 /// The clipboard history's global shortcut was pressed.
 pub fn toggle_clipboard(app: &AppHandle) {
     emit(app, "clipboard:toggle", ());

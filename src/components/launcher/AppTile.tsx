@@ -16,11 +16,12 @@ interface AppTileProps {
   selected: boolean;
   pinned: boolean;
   stagger: boolean;
+  compact?: boolean;
 }
 
 export const tileId = (index: number) => `launcher-app-${index}`;
 
-export const AppTile = memo(function AppTile({ app, index, total, selected, pinned, stagger }: AppTileProps) {
+export const AppTile = memo(function AppTile({ app, index, total, selected, pinned, stagger, compact }: AppTileProps) {
   const element = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
 
@@ -55,7 +56,7 @@ export const AppTile = memo(function AppTile({ app, index, total, selected, pinn
       aria-posinset={index + 1}
       aria-setsize={total}
       aria-label={app.name}
-      className={`group/tile relative flex h-24 scroll-my-9 flex-col items-center gap-2 rounded-xl px-1.5 pt-3 transition-colors duration-100 active:bg-tint/12 ${
+      className={`group/tile relative flex scroll-my-9 flex-col items-center rounded-xl px-1.5 transition-colors duration-100 active:bg-tint/12 ${compact ? "h-[78px] gap-1.5 pt-2" : "h-24 gap-2 pt-3"} ${
         selected ? "bg-tint/12" : "hover:bg-tint/7"
       } ${stagger && index < STAGGERED ? "tile-enter" : ""}`}
       style={{ animationDelay: `${index * 9}ms` }}

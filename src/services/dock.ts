@@ -101,6 +101,12 @@ interface DockEvents {
   /** Another application took the keyboard. */
   "launcher:close": null;
   "launcher:apps": LauncherApp[];
+  /** Other global shortcuts, which the user may set. */
+  "hub:toggle": null;
+  "switcher:next": null;
+  "preview:toggle": null;
+  /** Alt+Shift and a digit from 1 to 9. */
+  "dock:app-number": number;
   /** The clipboard history's global shortcut was pressed. */
   "clipboard:toggle": null;
   "clipboard:clips": Clip[];

@@ -1,4 +1,5 @@
 import { dock } from "../services/dock";
+import { files } from "../services/files";
 import { system } from "../services/system";
 import { todos } from "../services/todos";
 import type { Action, Row } from "../utils/palette";
@@ -54,6 +55,9 @@ export async function runRow({ action, title }: Row): Promise<void> {
       case "window":
         await dock.focusWindow(action.handle);
         return closeLauncher(false);
+      case "file":
+        await files.open(action.id);
+        return closeLauncher(false);
       case "page":
         await dock.openPage(action.page);
         return closeLauncher(false);
@@ -95,7 +99,17 @@ export async function runRow({ action, title }: Row): Promise<void> {
     // It has closed already, and would not be seen saying why.
     if (action.kind === "screenshot") openLauncher();
     // The list says itself what is wrong, such as that it is full.
-    const problem = action.kind === "todo" ? String(error) : (PROBLEMS[action.kind] ?? "That did not work");
+    const problem = action.kind === "todo" || action.kind === "file" ? String(error) : (PROBLEMS[action.kind] ?? "That did not work");
     useLauncherStore.setState({ problem });
+  }
+}
+
+/** Opens its folder in File Explorer, with it selected. */
+export async function showFile(id: number): Promise<void> {
+  try {
+    await files.show(id);
+    closeLauncher(false);
+  } catch (error) {
+    useLauncherStore.setState({ problem: String(error) });
   }
 }

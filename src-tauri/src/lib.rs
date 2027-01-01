@@ -5,11 +5,13 @@ mod clipboard;
 mod commands;
 mod dock;
 mod events;
+mod files;
 mod island;
 mod notifications;
 mod platform;
 mod settings;
 mod shelf;
+mod shortcuts;
 mod system;
 mod taskbar;
 mod todos;
@@ -116,6 +118,16 @@ pub fn run() {
             commands::set_output,
             commands::brightness,
             commands::set_brightness,
+            files::find_files,
+            files::recent_files,
+            files::open_found,
+            files::show_found,
+            files::selected_file,
+            files::nearby_file,
+            files::preview_picture,
+            commands::new_apps,
+            commands::open_windows,
+            commands::shortcut_held,
             commands::restart_app,
             commands::quit_app,
         ])
@@ -155,6 +167,7 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     system::start(app);
     app.manage(notifications::Notifications::default());
     app.manage(shelf::Shelf::default());
+    app.manage(files::Files::default());
     clipboard::start(app, app.state::<DockState>().preferences().clipboard)?;
     todos::start(app)?;
 
@@ -194,6 +207,12 @@ fn register_shortcuts(app: &AppHandle) {
             .clipboard_shortcut_ready
             .store(ready, Ordering::Relaxed);
     }
+    for (hotkey, text) in shortcuts::optional(&preferences) {
+        if !text.is_empty() {
+            register(hotkey, text);
+        }
+    }
+    app.state::<Watcher>().set_numbers(preferences.app_numbers);
 }
 
 /// Lists the installed applications once things have calmed down, so that the
@@ -248,11 +267,19 @@ fn on_shell_event(app: &AppHandle, event: ShellEvent) {
                 events::close_launcher(app);
             }
         }
+        ShellEvent::Number(number) => {
+            if app.state::<DockState>().is_visible() {
+                events::app_number(app, number);
+            }
+        }
         ShellEvent::Shortcut(hotkey) => {
             if app.state::<DockState>().is_visible() {
                 match hotkey {
                     Hotkey::Launcher => events::toggle_launcher(app),
                     Hotkey::Clipboard => events::toggle_clipboard(app),
+                    Hotkey::Hub => events::toggle_hub(app),
+                    Hotkey::Switcher => events::switch_windows(app),
+                    Hotkey::Preview => events::preview_file(app),
                 }
             }
         }

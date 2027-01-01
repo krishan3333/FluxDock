@@ -26,6 +26,8 @@ import { ClipboardPanel } from "../launcher/ClipboardPanel";
 import { Hub } from "../hub/Hub";
 import { Launcher } from "../launcher/Launcher";
 import { LauncherCapsule } from "../launcher/LauncherCapsule";
+import { FilePreviewPanel } from "../previews/FilePreviewPanel";
+import { Switcher } from "../previews/Switcher";
 import { WindowPreviews } from "../previews/WindowPreviews";
 import { PerformanceCapsule, performanceWidth } from "../widgets/PerformanceCapsule";
 import { SHELF_WIDTH, ShelfCapsule } from "../widgets/ShelfCapsule";
@@ -204,6 +206,8 @@ export function Dock() {
         {launcherOpen && launcherView === "search" && <Launcher key="launcher" />}
         {launcherOpen && launcherView === "clipboard" && <ClipboardPanel key="clipboard" />}
         {launcherOpen && launcherView === "hub" && <Hub key="hub" />}
+        {launcherOpen && launcherView === "switcher" && <Switcher key="switcher" />}
+        {launcherOpen && launcherView === "preview" && <FilePreviewPanel key="preview" />}
       </AnimatePresence>
       <AnimatePresence>
         {preview && !launcherOpen && !menu && (
