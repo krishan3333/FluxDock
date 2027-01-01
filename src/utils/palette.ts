@@ -1,4 +1,4 @@
-import type { DockApp, LauncherApp, Place, PowerAction, Screenshot, SystemPage, WebPlace, When } from "../types/ipc";
+import type { DockApp, HubTab, LauncherApp, Place, PowerAction, Screenshot, SystemPage, WebPlace, When } from "../types/ipc";
 import { calculate, formatNumber, tidy } from "./calculate";
 import { convert } from "./convert";
 import { score, search } from "./fuzzy";
@@ -25,6 +25,7 @@ export type Action =
   | { kind: "screenshot"; what: Screenshot }
   | { kind: "showDesktop" }
   | { kind: "editDock" }
+  | { kind: "hub"; tab: HubTab }
   | { kind: "settings" };
 
 export interface Row {
@@ -95,6 +96,14 @@ const COMMANDS: readonly Command[] = [
   { name: "Task Manager", also: "processes", action: { kind: "page", page: "taskManager" } },
   { name: "Notifications", also: "action center", action: { kind: "page", page: "notifications" } },
   { name: "Quick settings", also: "control center", action: { kind: "page", page: "quickSettings" } },
+  { name: "Quick controls", also: "hub night light dark mode do not disturb", action: { kind: "hub", tab: "controls" } },
+  { name: "Music and lyrics", also: "hub song player lyrics", action: { kind: "hub", tab: "music" } },
+  { name: "Notes", also: "hub note write scratchpad", action: { kind: "hub", tab: "notes" } },
+  { name: "Screen time", also: "hub app usage hours", action: { kind: "hub", tab: "screenTime" } },
+  { name: "Activity", also: "hub processes kill memory disk usage", action: { kind: "hub", tab: "activity" } },
+  { name: "Wallpapers", also: "hub background picture daily", action: { kind: "hub", tab: "wallpapers" } },
+  { name: "Tools", also: "hub convert files colour picker", action: { kind: "hub", tab: "tools" } },
+  { name: "AI assistants", also: "hub chatgpt claude gemini copilot", action: { kind: "hub", tab: "ai" } },
   { name: "Edit dock", also: "arrange move widgets", action: { kind: "editDock" } },
   { name: "FluxDock settings", also: "dock preferences", action: { kind: "settings" } },
   page("Display", "display", "screen resolution brightness scale monitor"),

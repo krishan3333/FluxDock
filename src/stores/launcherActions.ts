@@ -4,7 +4,7 @@ import { todos } from "../services/todos";
 import type { Action, Row } from "../utils/palette";
 import { useDockStore } from "./dockStore";
 import { useIslandStore } from "./islandStore";
-import { closeLauncher, focusDock, openLauncher, useLauncherStore } from "./launcherStore";
+import { closeLauncher, focusDock, openHub, openLauncher, useLauncherStore } from "./launcherStore";
 import { openShelf } from "./shelfStore";
 
 /** By then the launcher has faded away. */
@@ -69,6 +69,8 @@ export async function runRow({ action, title }: Row): Promise<void> {
       case "showDesktop":
         closeLauncher(false);
         return await dock.showDesktop();
+      case "hub":
+        return openHub(action.tab);
       case "editDock":
         closeLauncher();
         return useDockStore.getState().setEditing(true);

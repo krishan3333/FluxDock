@@ -8,6 +8,7 @@ import {
   FolderSearch,
   Globe,
   Inbox,
+  LayoutDashboard,
   Info,
   ListTodo,
   Lock,
@@ -66,6 +67,8 @@ function iconOf(action: Action): LucideIcon {
       return Scissors;
     case "showDesktop":
       return MonitorDown;
+    case "hub":
+      return LayoutDashboard;
     case "editDock":
       return Move;
     case "settings":

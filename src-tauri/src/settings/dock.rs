@@ -61,6 +61,20 @@ pub enum WebSearch {
     DuckDuckGo,
 }
 
+/// A page of the hub, the large panel with everything that is not on the dock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HubTab {
+    Controls,
+    Music,
+    Notes,
+    ScreenTime,
+    Activity,
+    Wallpapers,
+    Tools,
+    Ai,
+}
+
 /// What the Dynamic Island shows by itself. Clicking it always shows everything.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -154,6 +168,8 @@ pub struct DockPreferences {
     /// Where to show the weather for. Nothing is asked for while this is `None`.
     pub weather_place: Option<WeatherPlace>,
     pub temperature_unit: TemperatureUnit,
+    /// Hidden rather than shown, so that pages of later versions appear by themselves.
+    pub hidden_tabs: Vec<HubTab>,
 
     // Applications
     pub launcher_button: bool,
@@ -207,6 +223,7 @@ impl Default for DockPreferences {
             places: Places::default(),
             weather_place: None,
             temperature_unit: TemperatureUnit::Region,
+            hidden_tabs: Vec::new(),
             launcher_button: true,
             running_apps: true,
             group_windows: true,

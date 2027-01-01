@@ -23,6 +23,7 @@ import { DockSurface } from "../common/Capsule";
 import { EditMode } from "../edit/EditMode";
 import { DynamicIsland } from "../dynamic-island/DynamicIsland";
 import { ClipboardPanel } from "../launcher/ClipboardPanel";
+import { Hub } from "../hub/Hub";
 import { Launcher } from "../launcher/Launcher";
 import { LauncherCapsule } from "../launcher/LauncherCapsule";
 import { WindowPreviews } from "../previews/WindowPreviews";
@@ -200,7 +201,9 @@ export function Dock() {
         </div>
       )}
       <AnimatePresence>
-        {launcherOpen && (launcherView === "search" ? <Launcher key="launcher" /> : <ClipboardPanel key="clipboard" />)}
+        {launcherOpen && launcherView === "search" && <Launcher key="launcher" />}
+        {launcherOpen && launcherView === "clipboard" && <ClipboardPanel key="clipboard" />}
+        {launcherOpen && launcherView === "hub" && <Hub key="hub" />}
       </AnimatePresence>
       <AnimatePresence>
         {preview && !launcherOpen && !menu && (

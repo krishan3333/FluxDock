@@ -6,6 +6,7 @@ import {
   Coffee,
   EyeOff,
   Layers2,
+  LayoutDashboard,
   Monitor,
   MonitorDown,
   Move,
@@ -22,7 +23,7 @@ import { useEffect } from "react";
 import { dock } from "../../services/dock";
 import { system } from "../../services/system";
 import { useIslandStore } from "../../stores/islandStore";
-import { openLauncher } from "../../stores/launcherStore";
+import { openHub, openLauncher } from "../../stores/launcherStore";
 import { type Menu as MenuState, useDockStore } from "../../stores/dockStore";
 import type { DockApp, DockPreferences, TrayApp } from "../../types/ipc";
 import { applicationId } from "../../utils/apps";
@@ -199,6 +200,9 @@ function DockItems({ close }: { close: () => void }) {
         Settings…
       </MenuItem>
       <EditItem />
+      <MenuItem icon={LayoutDashboard} onSelect={() => openHub()}>
+        Hub
+      </MenuItem>
       <MenuItem icon={ClipboardList} onSelect={() => openLauncher("clipboard")}>
         Clipboard history
       </MenuItem>

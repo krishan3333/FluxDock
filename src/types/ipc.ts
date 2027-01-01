@@ -99,6 +99,8 @@ export interface DockPreferences {
   weatherPlace: WeatherPlace | null;
   /** `region` is whatever is usual in the region Windows is set to. */
   temperatureUnit: "region" | "celsius" | "fahrenheit";
+  /** Pages of the hub the user does not want. */
+  hiddenTabs: HubTab[];
 
   launcherButton: boolean;
   /** Applications that are open but not pinned. */
@@ -108,6 +110,9 @@ export interface DockPreferences {
 
   performanceMode: boolean;
 }
+
+/** A page of the hub, the large panel with everything that is not on the dock. */
+export type HubTab = "controls" | "music" | "notes" | "screenTime" | "activity" | "wallpapers" | "tools" | "ai";
 
 export type WebPlace = "google" | "bing" | "duckDuckGo";
 /** `site` means that the text is an address already. */

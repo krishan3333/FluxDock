@@ -1,16 +1,18 @@
 import { create } from "zustand";
 import { dock, on } from "../services/dock";
 import { launcher } from "../services/launcher";
-import type { LauncherApp } from "../types/ipc";
+import type { HubTab, LauncherApp } from "../types/ipc";
 import { useDockStore } from "./dockStore";
 import { useIslandStore } from "./islandStore";
 import { dismissPreview } from "./previewStore";
 
-export type LauncherView = "search" | "clipboard";
+export type LauncherView = "search" | "clipboard" | "hub";
 
 interface LauncherStore {
   open: boolean;
   view: LauncherView;
+  /** The page of the hub that was open last. */
+  tab: HubTab;
   /** The dock itself has the keyboard, after F6 in the launcher. */
   dockFocused: boolean;
   /** `null` until the first list arrives. */
@@ -27,6 +29,7 @@ interface LauncherStore {
 export const useLauncherStore = create<LauncherStore>()(() => ({
   open: false,
   view: "search",
+  tab: "controls",
   dockFocused: false,
   apps: null,
   recent: [],
@@ -113,6 +116,13 @@ function toggle(view: LauncherView) {
   else openLauncher(view);
 }
 
+/** Opens the hub, on the page that was open last unless told otherwise. */
+export function openHub(tab: HubTab = getState().tab) {
+  setState({ tab });
+  openLauncher("hub");
+}
+
+export const toggleHub = () => toggle("hub");
 export const toggleLauncher = () => toggle("search");
 export const toggleClipboard = () => toggle("clipboard");
 

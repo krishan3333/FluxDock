@@ -30,7 +30,7 @@ const LABEL: &str = "dock";
 
 /// Leaves room above the capsules for menus, previews and the launcher. The
 /// rest of the window is transparent and passes clicks through.
-const CANVAS_HEIGHT: f64 = 640.0;
+const CANVAS_HEIGHT: f64 = 720.0;
 
 /// Failing twice within this time means that starting over does not help.
 const FAILURE_WINDOW: Duration = Duration::from_secs(60);
