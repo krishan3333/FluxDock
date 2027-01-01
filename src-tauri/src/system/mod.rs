@@ -28,15 +28,20 @@ pub enum Widget {
     Cpu,
     Memory,
     Network,
+    /// How fast data comes and goes.
+    Speed,
     Volume,
+    Microphone,
     Battery,
+    /// What the keyboard types.
+    Language,
     Clock,
     Weather,
 }
 
 impl Widget {
-    /// Volume is left out because the island already shows it, and the weather
-    /// because it uses the internet.
+    /// Volume is left out because the island already shows it, the weather because
+    /// it uses the internet, and the others because few people need them.
     pub const DEFAULT: [Self; 5] = [
         Self::Cpu,
         Self::Memory,

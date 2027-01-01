@@ -1,4 +1,4 @@
-import { AppWindow, ChevronUp, LayoutGrid, type LucideIcon, SlidersHorizontal, Sparkles } from "lucide-react";
+import { AppWindow, ChevronUp, LayoutGrid, type LucideIcon, SlidersHorizontal, Sparkles, Trash2 } from "lucide-react";
 import type { DockPreferences, Piece, Places, Widget } from "../types/ipc";
 import { groupWidgets, type WidgetGroup, WIDGETS } from "./widgets";
 
@@ -12,10 +12,13 @@ export const PIECES: Record<Piece, { name: string; icon: LucideIcon }> = {
   >),
   cpu: { name: "CPU", icon: WIDGETS.find(({ widget }) => widget === "cpu")!.icon },
   clock: { name: "Time", icon: WIDGETS.find(({ widget }) => widget === "clock")!.icon },
+  speed: { name: "Speed", icon: WIDGETS.find(({ widget }) => widget === "speed")!.icon },
+  language: { name: "Language", icon: WIDGETS.find(({ widget }) => widget === "language")!.icon },
   island: { name: "Island", icon: Sparkles },
   launcher: { name: "Launcher", icon: LayoutGrid },
   apps: { name: "Apps", icon: AppWindow },
   tray: { name: "App tray", icon: ChevronUp },
+  bin: { name: "Recycle Bin", icon: Trash2 },
   controls: { name: "Options", icon: SlidersHorizontal },
 };
 
@@ -26,14 +29,18 @@ export const DEFAULT_PLACES: Places = {
     "cpu",
     "memory",
     "network",
+    "speed",
     "volume",
+    "microphone",
     "battery",
+    "language",
     "clock",
     "weather",
     "island",
     "launcher",
     "apps",
     "tray",
+    "bin",
     "controls",
   ],
   right: [],
@@ -41,13 +48,14 @@ export const DEFAULT_PLACES: Places = {
 
 const isWidget = (piece: Piece): piece is Widget => WIDGETS.some(({ widget }) => widget === piece);
 
-type Shown = Pick<DockPreferences, "widgets" | "island" | "launcherButton" | "tray">;
+type Shown = Pick<DockPreferences, "widgets" | "island" | "launcherButton" | "tray" | "bin">;
 
 export function isShown(preferences: Shown, piece: Piece): boolean {
   if (isWidget(piece)) return preferences.widgets.includes(piece);
   if (piece === "island") return preferences.island.enabled;
   if (piece === "launcher") return preferences.launcherButton;
   if (piece === "tray") return preferences.tray;
+  if (piece === "bin") return preferences.bin;
   return true;
 }
 
@@ -68,6 +76,7 @@ export function showPiece(
   }
   if (piece === "island") return { island: { ...preferences.island, enabled: shown } };
   if (piece === "launcher") return { launcherButton: shown };
+  if (piece === "bin") return { bin: shown };
   return piece === "tray" ? { tray: shown } : {};
 }
 

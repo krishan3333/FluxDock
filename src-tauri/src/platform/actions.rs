@@ -371,6 +371,20 @@ pub fn open_address(address: &str) -> Result<()> {
     open(&HSTRING::from(address), None, false)
 }
 
+/// Starts a program with something to open.
+pub(super) fn run(program: &Path, arguments: &str) -> Result<()> {
+    let (file, arguments) = (HSTRING::from(program), HSTRING::from(arguments));
+    let directory = program.parent().map(HSTRING::from);
+    execute(SHELLEXECUTEINFOW {
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(arguments.as_ptr()),
+        lpDirectory: directory
+            .as_ref()
+            .map_or(PCWSTR::null(), |directory| PCWSTR(directory.as_ptr())),
+        ..Default::default()
+    })
+}
+
 /// Opens a file in whatever program the user chose for its type.
 pub fn open_file(path: &Path) -> Result<()> {
     open(&HSTRING::from(path), None, false)

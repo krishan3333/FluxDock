@@ -14,7 +14,9 @@ export interface WidgetItem {
   /** Everything the item says, in words; also shown when hovering. */
   description: string;
   /** Opens when it is clicked. */
-  card: CardKind;
+  card?: CardKind;
+  /** What a click does instead. */
+  onClick?: () => void;
   content: ReactNode;
 }
 
@@ -57,8 +59,33 @@ export function WidgetCapsule({ label, items }: { label: string; items: WidgetIt
   );
 }
 
-function WidgetButton({ item, onHover }: { item: WidgetItem; onHover: () => void }) {
-  const { open, handlers } = useOpenCard(item.card);
+interface WidgetButtonProps {
+  item: WidgetItem;
+  onHover: () => void;
+}
+
+const LOOK =
+  "my-1.5 flex items-center justify-center rounded-[18px] transition duration-150 hover:bg-tint/6 active:scale-95";
+
+function WidgetButton({ item, onHover }: WidgetButtonProps) {
+  if (item.card) return <CardButton item={item} card={item.card} onHover={onHover} />;
+  return (
+    <button
+      type="button"
+      data-widget={item.key}
+      aria-label={item.description}
+      className={LOOK}
+      style={{ width: item.width }}
+      onPointerEnter={onHover}
+      onClick={item.onClick}
+    >
+      {item.content}
+    </button>
+  );
+}
+
+function CardButton({ item, card, onHover }: WidgetButtonProps & { card: CardKind }) {
+  const { open, handlers } = useOpenCard(card);
   return (
     <button
       type="button"
@@ -66,9 +93,7 @@ function WidgetButton({ item, onHover }: { item: WidgetItem; onHover: () => void
       aria-label={item.description}
       aria-haspopup="dialog"
       aria-expanded={open}
-      className={`my-1.5 flex items-center justify-center rounded-[18px] transition duration-150 hover:bg-tint/6 active:scale-95 ${
-        open ? "bg-tint/8" : ""
-      }`}
+      className={`${LOOK} ${open ? "bg-tint/8" : ""}`}
       style={{ width: item.width }}
       onPointerEnter={onHover}
       {...handlers}

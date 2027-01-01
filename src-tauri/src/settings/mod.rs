@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::applications::AppIdentity;
 
-pub use dock::{DockPreferences, Theme};
+pub use dock::{DockPreferences, DragOut, Theme};
 pub use shortcut::Shortcut;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -167,7 +167,8 @@ mod tests {
                     let mut places = now["dock"]["places"].clone();
                     for side in ["left", "center", "right"] {
                         let side = places[side].as_array_mut().unwrap();
-                        side.retain(|piece| piece != "weather");
+                        let later = ["weather", "speed", "microphone", "language", "bin"];
+                        side.retain(|piece| !later.iter().any(|later| piece == later));
                     }
                     assert_eq!(&places, value);
                 }

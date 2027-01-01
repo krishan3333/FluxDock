@@ -77,6 +77,23 @@
     "allow-brightness",
     "allow-set-brightness",
     "allow-restart-app",
-    "allow-quit-app"
+    "allow-quit-app",
+    "allow-jump-list",
+    "allow-jump-icon",
+    "allow-open-jump-item",
+    "allow-can-end-app",
+    "allow-end-app",
+    "allow-drag-shelved",
+    "allow-drag-clip",
+    "allow-finish-drop",
+    "allow-watch-gauges",
+    "allow-language",
+    "allow-choose-language",
+    "allow-set-microphone-muted",
+    "allow-badges",
+    "allow-bin-full",
+    "allow-bin-icon",
+    "allow-open-bin",
+    "allow-empty-bin"
   ]
 }

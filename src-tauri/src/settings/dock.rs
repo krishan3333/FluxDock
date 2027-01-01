@@ -75,6 +75,33 @@ pub enum HubTab {
     Ai,
 }
 
+/// What the middle mouse button does to an application.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MiddleClick {
+    NewWindow,
+    Close,
+}
+
+/// What an auto-hiding dock does when an application asks for the user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OnAttention {
+    /// Comes out for a few seconds.
+    Briefly,
+    /// Stays out until the user has looked at the application.
+    UntilSeen,
+    StayHidden,
+}
+
+/// What becomes of a file that is dragged from the shelf into a folder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DragOut {
+    Copy,
+    Move,
+}
+
 /// What the Dynamic Island shows by itself. Clicking it always shows everything.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -111,6 +138,7 @@ pub struct DockPreferences {
     pub always_on_top: bool,
     /// Slides out of the way until the pointer reaches the bottom edge.
     pub auto_hide: bool,
+    pub on_attention: OnAttention,
     pub hide_in_fullscreen: bool,
     pub alignment: Alignment,
     /// The display the dock is on; `None` means the primary one.
@@ -122,6 +150,9 @@ pub struct DockPreferences {
     pub clipboard: bool,
     /// Opens the clipboard history while that is on.
     pub clipboard_shortcut: String,
+    pub shelf_drag: DragOut,
+    /// Keeps the list of the shelf, encrypted, until the next start.
+    pub remember_shelf: bool,
     /// The last duration chosen for the focus timer.
     pub timer_minutes: u32,
 
@@ -163,6 +194,10 @@ pub struct DockPreferences {
     pub island: IslandPreferences,
     /// Programs that run in the background.
     pub tray: bool,
+    /// Windows' Recycle Bin.
+    pub bin: bool,
+    /// A thin button at the very end that shows the desktop.
+    pub desktop_corner: bool,
     /// `widgets` always has the same order as this.
     pub places: Places,
     /// Where to show the weather for. Nothing is asked for while this is `None`.
@@ -177,6 +212,11 @@ pub struct DockPreferences {
     pub running_apps: bool,
     /// One icon per application rather than one per window.
     pub group_windows: bool,
+    /// Counts unread notifications on the icons, once those may be read.
+    pub badges: bool,
+    pub middle_click: MiddleClick,
+    /// Recent files and tasks in the menu of an application.
+    pub jump_lists: bool,
 
     // Advanced
     pub performance_mode: bool,
@@ -187,6 +227,7 @@ impl Default for DockPreferences {
         Self {
             always_on_top: true,
             auto_hide: false,
+            on_attention: OnAttention::Briefly,
             hide_in_fullscreen: true,
             alignment: Alignment::Center,
             display: None,
@@ -194,6 +235,8 @@ impl Default for DockPreferences {
             web_search: WebSearch::Google,
             clipboard: false,
             clipboard_shortcut: "Alt+Shift+V".into(),
+            shelf_drag: DragOut::Copy,
+            remember_shelf: false,
             timer_minutes: 25,
             theme: Theme::System,
             accent_source: AccentSource::Custom,
@@ -220,6 +263,8 @@ impl Default for DockPreferences {
             widgets: Widget::DEFAULT.into(),
             island: IslandPreferences::default(),
             tray: true,
+            bin: false,
+            desktop_corner: false,
             places: Places::default(),
             weather_place: None,
             temperature_unit: TemperatureUnit::Region,
@@ -227,6 +272,9 @@ impl Default for DockPreferences {
             launcher_button: true,
             running_apps: true,
             group_windows: true,
+            badges: true,
+            middle_click: MiddleClick::NewWindow,
+            jump_lists: true,
             performance_mode: false,
         }
     }
@@ -425,7 +473,7 @@ mod tests {
         let old = lenient(json!({ "widgets": ["clock", "cpu"] })).unwrap();
         let stored = |dock: &DockPreferences| serde_json::to_value(&dock.places).unwrap();
         assert_eq!(stored(&old)["center"][0], "clock");
-        assert_eq!(stored(&old)["center"][5], "cpu");
+        assert_eq!(stored(&old)["center"][8], "cpu");
 
         let moved = old
             .with(fields(json!({ "places": {
@@ -470,8 +518,9 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&read.places).unwrap(),
             json!({
-                "left": ["volume"],
-                "center": ["cpu", "memory", "network", "battery", "island", "launcher", "apps", "tray"],
+                "left": ["volume", "microphone"],
+                "center": ["cpu", "memory", "network", "speed", "battery", "language", "island",
+                    "launcher", "apps", "tray", "bin"],
                 "right": ["clock", "weather", "controls"],
             })
         );

@@ -44,6 +44,8 @@ export interface DockPreferences {
   alwaysOnTop: boolean;
   /** Slides out of the way until the pointer reaches the bottom edge. */
   autoHide: boolean;
+  /** What an auto-hiding dock does when an application asks for the user. */
+  onAttention: "briefly" | "untilSeen" | "stayHidden";
   hideInFullscreen: boolean;
   alignment: "left" | "center" | "right";
   /** The display the dock is on; `null` means the primary one. */
@@ -55,6 +57,10 @@ export interface DockPreferences {
   clipboard: boolean;
   /** Opens the clipboard history while that is on. */
   clipboardShortcut: string;
+  /** What becomes of a file that is dragged from the shelf into a folder. */
+  shelfDrag: "copy" | "move";
+  /** Keeps the list of the shelf, encrypted, until the next start. */
+  rememberShelf: boolean;
   /** The last duration chosen for the focus timer. */
   timerMinutes: number;
 
@@ -93,6 +99,10 @@ export interface DockPreferences {
   island: IslandPreferences;
   /** Programs that run in the background. */
   tray: boolean;
+  /** Windows' Recycle Bin. */
+  bin: boolean;
+  /** A thin button at the very end that shows the desktop. */
+  desktopCorner: boolean;
   /** `widgets` always has the same order as this. */
   places: Places;
   /** Where to show the weather for. Nothing is asked for while this is `null`. */
@@ -107,6 +117,11 @@ export interface DockPreferences {
   runningApps: boolean;
   /** One icon per application rather than one per window. */
   groupWindows: boolean;
+  /** Counts unread notifications on the icons, once those may be read. */
+  badges: boolean;
+  middleClick: "newWindow" | "close";
+  /** Recent files and tasks in the menu of an application. */
+  jumpLists: boolean;
 
   performanceMode: boolean;
 }
@@ -205,10 +220,20 @@ export interface SettingsState {
   version: string;
 }
 
-export type Widget = "cpu" | "memory" | "network" | "volume" | "battery" | "clock" | "weather";
+export type Widget =
+  | "cpu"
+  | "memory"
+  | "network"
+  | "speed"
+  | "volume"
+  | "microphone"
+  | "battery"
+  | "language"
+  | "clock"
+  | "weather";
 
 /** A part of the dock that can be moved. */
-export type Piece = Widget | "island" | "launcher" | "apps" | "tray" | "controls";
+export type Piece = Widget | "island" | "launcher" | "apps" | "tray" | "bin" | "controls";
 
 /** Holds every part once, hidden ones too. The sides are the edges of the screen. */
 export interface Places {
@@ -550,3 +575,39 @@ export interface TrayApp {
 }
 
 export type TrayClick = "left" | "double" | "right";
+
+/** What files were dropped on. Anywhere else is the shelf. */
+export type Landing = { kind: "shelf" } | { kind: "bin" } | { kind: "app"; id: string };
+
+export interface KeyboardLayout {
+  id: number;
+  /** Such as "English (United States)". */
+  name: string;
+  /** Such as "ENG". */
+  code: string;
+}
+
+export interface Language {
+  /** The layout in use. Not always among the others. */
+  current: number;
+  layouts: KeyboardLayout[];
+}
+
+/** Bytes in a second. */
+export interface NetworkSpeed {
+  down: number;
+  up: number;
+}
+
+export interface JumpItem {
+  name: string;
+  /** The same for the same picture; `null` without one. */
+  icon: string | null;
+}
+
+/** A part of what Windows shows in the menu of an application. */
+export interface JumpSection {
+  /** Empty when the application gave it none. */
+  title: string;
+  items: JumpItem[];
+}

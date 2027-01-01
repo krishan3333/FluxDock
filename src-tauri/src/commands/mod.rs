@@ -28,6 +28,7 @@ use crate::{
         watcher::{Hotkey, Watcher},
         wifi,
     },
+    recycle_bin,
     settings::{self, DockPreferences},
     shelf::{ItemView, Shelf},
     system::{
@@ -313,8 +314,14 @@ pub fn change_preferences(
     if new.clipboard != old.clipboard {
         app.state::<Clipboard>().set_active(app, new.clipboard);
     }
-    if new.island != old.island {
+    if new.island != old.island || new.badges != old.badges {
         notifications::refresh(app);
+    }
+    if new.bin != old.bin {
+        recycle_bin::refresh(app);
+    }
+    if new.remember_shelf != old.remember_shelf {
+        app.state::<Shelf>().set_remembered(app, new.remember_shelf);
     }
     if new.tray != old.tray {
         notify_area::set_active(new.tray);

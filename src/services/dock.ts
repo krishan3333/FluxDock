@@ -10,10 +10,12 @@ import type {
   DockState,
   FocusTimer,
   InUse,
+  Language,
   LauncherApp,
   Media,
   Metrics,
   Network,
+  NetworkSpeed,
   Notices,
   Place,
   PowerAction,
@@ -89,6 +91,15 @@ interface DockEvents {
   "dock:files-over": { x: number; y: number };
   /** They were dropped or went elsewhere. */
   "dock:files-left": null;
+  /** They were dropped there, and `finish_drop` waits to hear on what. Physical pixels. */
+  "dock:files-dropped": { ticket: number; x: number; y: number };
+  /** Whether anything is in the Recycle Bin. */
+  "dock:bin": boolean;
+  /** Unread notifications of each application that has any. */
+  "dock:badges": Record<string, number>;
+  /** Only while its widget is on screen, as is the next one. */
+  "gauges:language": Language;
+  "gauges:speed": NetworkSpeed;
   "shelf:items": ShelfItem[];
   /** So many of the files that were just dropped did not fit. */
   "shelf:full": number;

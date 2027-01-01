@@ -10,30 +10,38 @@ pub enum Piece {
     Cpu,
     Memory,
     Network,
+    Speed,
     Volume,
+    Microphone,
     Battery,
+    Language,
     Clock,
     Weather,
     Island,
     Launcher,
     Apps,
     Tray,
+    Bin,
     Controls,
 }
 
 impl Piece {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 16] = [
         Self::Cpu,
         Self::Memory,
         Self::Network,
+        Self::Speed,
         Self::Volume,
+        Self::Microphone,
         Self::Battery,
+        Self::Language,
         Self::Clock,
         Self::Weather,
         Self::Island,
         Self::Launcher,
         Self::Apps,
         Self::Tray,
+        Self::Bin,
         Self::Controls,
     ];
 }
@@ -44,8 +52,11 @@ impl From<Widget> for Piece {
             Widget::Cpu => Self::Cpu,
             Widget::Memory => Self::Memory,
             Widget::Network => Self::Network,
+            Widget::Speed => Self::Speed,
             Widget::Volume => Self::Volume,
+            Widget::Microphone => Self::Microphone,
             Widget::Battery => Self::Battery,
+            Widget::Language => Self::Language,
             Widget::Clock => Self::Clock,
             Widget::Weather => Self::Weather,
         }
@@ -148,7 +159,9 @@ mod tests {
             places.left[..3],
             [Piece::Clock, Piece::Weather, Piece::Island]
         );
-        assert!(places.center.ends_with(&[Piece::Apps, Piece::Tray]));
+        assert!(places
+            .center
+            .ends_with(&[Piece::Apps, Piece::Tray, Piece::Bin]));
         assert_eq!(places.right, [Piece::Controls]);
 
         let mut usual = Places::default();
@@ -166,7 +179,7 @@ mod tests {
         assert_eq!(places.left, [Piece::Cpu]);
         assert_eq!(
             places.center[..4],
-            [Piece::Clock, Piece::Memory, Piece::Network, Piece::Volume]
+            [Piece::Clock, Piece::Memory, Piece::Network, Piece::Speed]
         );
         let mut widgets = [Widget::Memory, Widget::Cpu, Widget::Clock];
         places.sort(&mut widgets);
