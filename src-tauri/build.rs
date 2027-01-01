@@ -81,6 +81,16 @@ const COMMANDS: &[&str] = &[
     "set_brightness",
     "restart_app",
     "quit_app",
+    "screen_time",
+    "delete_screen_time",
+    "activity",
+    "stop_activity",
+    "end_program",
+    "drives",
+    "open_drive",
+    "export_backup",
+    "choose_backup",
+    "restore_backup",
 ];
 
 fn main() {

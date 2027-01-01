@@ -77,6 +77,13 @@
     "allow-brightness",
     "allow-set-brightness",
     "allow-restart-app",
-    "allow-quit-app"
+    "allow-quit-app",
+    "allow-screen-time",
+    "allow-delete-screen-time",
+    "allow-activity",
+    "allow-stop-activity",
+    "allow-end-program",
+    "allow-drives",
+    "allow-open-drive"
   ]
 }

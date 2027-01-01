@@ -5,6 +5,7 @@ use serde_json::{Map, Value};
 
 use super::places::Places;
 use crate::{
+    screen_time::KeepTime,
     system::Widget,
     weather::{TemperatureUnit, WeatherPlace},
 };
@@ -170,6 +171,9 @@ pub struct DockPreferences {
     pub temperature_unit: TemperatureUnit,
     /// Hidden rather than shown, so that pages of later versions appear by themselves.
     pub hidden_tabs: Vec<HubTab>,
+    /// Counts how long each application is used. Off until the user asks for it.
+    pub screen_time: bool,
+    pub screen_time_keep: KeepTime,
 
     // Applications
     pub launcher_button: bool,
@@ -224,6 +228,8 @@ impl Default for DockPreferences {
             weather_place: None,
             temperature_unit: TemperatureUnit::Region,
             hidden_tabs: Vec::new(),
+            screen_time: false,
+            screen_time_keep: KeepTime::TwoWeeks,
             launcher_button: true,
             running_apps: true,
             group_windows: true,
@@ -512,6 +518,19 @@ mod tests {
             .with(fields(json!({ "weatherPlace": null })))
             .unwrap();
         assert_eq!(gone.weather_place, None);
+    }
+
+    #[test]
+    fn screen_time_is_off_and_short_until_asked_for() {
+        let read = |value| lenient(value).unwrap();
+        for old in [json!({}), json!({ "screenTimeKeep": "forever" })] {
+            let preferences = read(old);
+            assert!(!preferences.screen_time);
+            assert_eq!(preferences.screen_time_keep, KeepTime::TwoWeeks);
+        }
+        let chosen = read(json!({ "screenTime": true, "screenTimeKeep": "twoYears" }));
+        assert!(chosen.screen_time);
+        assert_eq!(chosen.screen_time_keep, KeepTime::TwoYears);
     }
 
     #[test]

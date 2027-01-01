@@ -101,6 +101,9 @@ export interface DockPreferences {
   temperatureUnit: "region" | "celsius" | "fahrenheit";
   /** Pages of the hub the user does not want. */
   hiddenTabs: HubTab[];
+  /** Counts how long each application is used. Off until the user asks for it. */
+  screenTime: boolean;
+  screenTimeKeep: ScreenTimeKeep;
 
   launcherButton: boolean;
   /** Applications that are open but not pinned. */
@@ -550,3 +553,81 @@ export interface TrayApp {
 }
 
 export type TrayClick = "left" | "double" | "right";
+
+export type ScreenTimeKeep = "twoWeeks" | "threeMonths" | "oneYear" | "twoYears";
+
+/** Days since 1 January 1970 by the user's own calendar, both included. */
+export type DaySpan = [from: number, to: number];
+
+/** Times are in milliseconds. */
+export interface ScreenTime {
+  today: number;
+  /** Minutes since midnight. */
+  minute: number;
+  /** The first day of all that are kept. */
+  first: number | null;
+  /** Only those on which something was counted. */
+  days: { day: number; time: number; app: string | null }[];
+  /** By the hour, of a single day only; `app` is the one used most. */
+  hours: { time: number; app: string | null }[];
+  hoursBefore: number[];
+  /** The most used first. */
+  apps: AppTime[];
+  /** One for each span that was asked about. */
+  totals: number[];
+  /** Some of it could not be read. */
+  incomplete: boolean;
+}
+
+export interface AppTime {
+  id: string;
+  name: string;
+  front: number;
+  /** Running while something else was in front. */
+  behind: number;
+}
+
+/** Rates are in bytes each second, shares in percent of the whole computer. */
+export interface Activity {
+  processor: number;
+  memoryUsed: number;
+  memoryTotal: number;
+  disk: number | null;
+  received: number | null;
+  sent: number | null;
+  graphics: number | null;
+  /** Degrees Celsius, from the few drivers that tell. */
+  graphicsHeat: number | null;
+  /** `null` without an AI processor. */
+  neural: number | null;
+  programs: Program[];
+  /** Changes when a drive comes or goes. */
+  drives: number;
+}
+
+/** All processes that run from files of the same name. */
+export interface Program {
+  id: string;
+  name: string;
+  /** The id of its icon; `null` when it has none. */
+  icon: string | null;
+  processes: number;
+  processor: number;
+  memory: number;
+  transferred: number;
+  canEnd: boolean;
+}
+
+export interface Drive {
+  letter: string;
+  kind: "fixed" | "removable" | "network";
+  name: string;
+  /** In bytes; `null` while it does not answer. */
+  space: [free: number, total: number] | null;
+}
+
+/** What a chosen backup holds, in words for the user. */
+export interface ChosenBackup {
+  file: string;
+  parts: string[];
+}
