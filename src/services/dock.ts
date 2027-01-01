@@ -23,6 +23,7 @@ import type {
   Screenshot,
   ShelfItem,
   Size,
+  SoonEvent,
   Surroundings,
   SystemPage,
   Todos,
@@ -123,6 +124,12 @@ interface DockEvents {
   "island:battery": Battery;
   /** Output loudness from 0 to 1, while a visualiser asks for it. */
   "island:level": number;
+  /** Another program began or stopped to play. */
+  "music:sources": null;
+  /** Events were added, changed or removed. */
+  "calendar:changed": null;
+  /** An event begins soon. */
+  "calendar:soon": SoonEvent;
 }
 
 export function on<K extends keyof DockEvents>(

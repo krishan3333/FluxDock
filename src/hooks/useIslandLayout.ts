@@ -8,6 +8,7 @@ import { useShape } from "./useShape";
 /** What the island shows now and the size it is heading for. */
 export function useIslandLayout(): { mode: IslandMode; width: number; height: number } {
   const shows = useDockStore((state) => state.preferences.island);
+  const lyrics = useDockStore(({ preferences }) => preferences.lyrics && preferences.lyricsOnIsland);
   const { height } = useShape();
   const reminding = useTodoStore((state) => ringingTodo(state) !== undefined);
   return useIslandStore(
@@ -20,6 +21,7 @@ export function useIslandLayout(): { mode: IslandMode; width: number; height: nu
         inUse: describeUse(state.inUse) !== null,
         notices: state.notices.length,
         reminding,
+        lyrics,
         height,
       });
       return { mode, ...size };

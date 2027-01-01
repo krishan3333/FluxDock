@@ -76,6 +76,16 @@
     "allow-set-output",
     "allow-brightness",
     "allow-set-brightness",
+    "allow-ask-assistant",
+    "allow-calendar-events",
+    "allow-media-sources",
+    "allow-choose-media-source",
+    "allow-show-media-source",
+    "allow-lyrics",
+    "allow-notes",
+    "allow-write-note",
+    "allow-remove-note",
+    "allow-restore-note",
     "allow-restart-app",
     "allow-quit-app"
   ]

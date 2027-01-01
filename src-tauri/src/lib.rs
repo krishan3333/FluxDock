@@ -1,11 +1,15 @@
 //! FluxDock: a floating dock that temporarily hides the Windows taskbar.
 
 mod applications;
+mod assistants;
+mod calendar;
 mod clipboard;
 mod commands;
 mod dock;
 mod events;
 mod island;
+mod music;
+mod notes;
 mod notifications;
 mod platform;
 mod settings;
@@ -116,6 +120,20 @@ pub fn run() {
             commands::set_output,
             commands::brightness,
             commands::set_brightness,
+            assistants::ask_assistant,
+            calendar::calendars,
+            calendar::calendar_events,
+            calendar::add_calendar,
+            calendar::change_calendar,
+            calendar::remove_calendar,
+            music::media_sources,
+            music::choose_media_source,
+            music::show_media_source,
+            music::lyrics,
+            notes::notes,
+            notes::write_note,
+            notes::remove_note,
+            notes::restore_note,
             commands::restart_app,
             commands::quit_app,
         ])
@@ -157,6 +175,9 @@ fn setup(app: &AppHandle) -> utils::Result<()> {
     app.manage(shelf::Shelf::default());
     clipboard::start(app, app.state::<DockState>().preferences().clipboard)?;
     todos::start(app)?;
+    app.manage(music::Lyrics::default());
+    notes::start(app)?;
+    calendar::start(app)?;
 
     // Watching starts before the window exists so its first snapshot is ready
     // by the time the UI asks for it.
@@ -235,11 +256,13 @@ fn on_shell_event(app: &AppHandle, event: ShellEvent) {
         ShellEvent::Resumed => {
             island::with(app, |island| island.timer.recheck());
             todos::recheck(app);
+            calendar::recheck(app);
             events::clock(app);
             refresh_surroundings(app); // A slideshow may have moved on.
         }
         ShellEvent::ClockChanged => {
             todos::recheck(app);
+            calendar::recheck(app);
             events::clock(app);
         }
         ShellEvent::Metrics(metrics) => events::metrics(app, metrics),

@@ -14,16 +14,13 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useCountdown } from "../../hooks/useCountdown";
-import { useSecondTick } from "../../hooks/useSecondTick";
 import { useDockStore } from "../../stores/dockStore";
 import { useIslandStore } from "../../stores/islandStore";
 import type { Media } from "../../types/ipc";
 import {
   describeUse,
   EXPANDED_PADDING,
-  formatClock,
   IN_USE_HEIGHT,
-  positionAt,
   PROGRESS_HEIGHT,
   SECTION_GAP,
   TIMER_HEIGHT,
@@ -32,6 +29,7 @@ import {
   VOLUME_HEIGHT,
 } from "../../utils/island";
 import { IconButton } from "../common/IconButton";
+import { SeekBar } from "../common/SeekBar";
 import { Slider } from "../common/Slider";
 import { Artwork } from "./Artwork";
 import { volumeIcon } from "./icons";
@@ -83,7 +81,7 @@ function Player({ media }: { media: Media }) {
         <Visualizer playing={media.playing} />
       </div>
       {media.durationMs !== null && media.durationMs > 0 && (
-        <Progress media={media} duration={media.durationMs} />
+        <SeekBar media={media} duration={media.durationMs} height={PROGRESS_HEIGHT} />
       )}
       <div className="flex shrink-0 items-center justify-center gap-5" style={{ height: TRANSPORT_HEIGHT }}>
         <IconButton
@@ -110,34 +108,6 @@ function Player({ media }: { media: Media }) {
         />
       </div>
     </>
-  );
-}
-
-function Progress({ media, duration }: { media: Media; duration: number }) {
-  const mediaAt = useIslandStore((state) => state.mediaAt);
-  useSecondTick(media.playing, mediaAt - media.positionMs);
-  const position = positionAt(media, performance.now() - mediaAt);
-  return (
-    <div
-      className="text-ink-muted flex shrink-0 items-center gap-2.5 text-[11px] tabular-nums"
-      style={{ height: PROGRESS_HEIGHT }}
-    >
-      <span>{formatClock(position / 1000)}</span>
-      <div
-        role="progressbar"
-        aria-label="Playback position"
-        aria-valuemin={0}
-        aria-valuemax={Math.round(duration / 1000)}
-        aria-valuenow={Math.round(position / 1000)}
-        className="h-1 flex-1 overflow-hidden rounded-full bg-tint/14"
-      >
-        <div
-          className="bg-ink h-full origin-left"
-          style={{ transform: `scaleX(${position / duration})` }}
-        />
-      </div>
-      <span>{formatClock(duration / 1000)}</span>
-    </div>
   );
 }
 

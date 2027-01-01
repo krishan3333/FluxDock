@@ -1,10 +1,12 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useCalendarEvents } from "../../hooks/useCalendarEvents";
 import { useClock } from "../../hooks/useClock";
 import { useSystemStore } from "../../stores/systemStore";
 import { useTodoStore } from "../../stores/todoStore";
 import { firstWeekday, monthDays, sameDay } from "../../utils/calendar";
 import { formatTime } from "../../utils/clock";
+import { colourOf, dayNumber, eventsByDay } from "../../utils/events";
 import { countByDay } from "../../utils/reminders";
 import { IconButton } from "../common/IconButton";
 import { CardLinks } from "./Card";
@@ -27,6 +29,13 @@ export function ClockCard() {
   const month = new Date(now.getFullYear(), now.getMonth() + offset, 1);
   const first = useMemo(() => firstWeekday(region?.locale), [region]);
   const days = monthDays(month.getFullYear(), month.getMonth(), first);
+  const events = useCalendarEvents();
+  const listed = dayNumber(chosen ?? now);
+  const [from, to] = [dayNumber(days[0]!), dayNumber(days.at(-1)!)];
+  const eventDays = useMemo(
+    () => eventsByDay(events, Math.min(from, listed), Math.max(to, listed)),
+    [events, from, to, listed],
+  );
   const format = (date: Date, options: Intl.DateTimeFormatOptions) =>
     date.toLocaleDateString(region?.locale, options);
 
@@ -88,6 +97,9 @@ export function ClockCard() {
             const today = sameDay(day, now);
             const selected = chosen !== null && sameDay(day, chosen);
             const count = counts.get(day.toDateString()) ?? 0;
+            const dayEvents = eventDays.get(dayNumber(day)) ?? [];
+            // One for each calendar, as far as there is room beside the to-dos.
+            const colours = [...new Set(dayEvents.map(({ colour }) => colour))].slice(0, count > 0 ? 2 : 3);
             return (
               <div key={day.toDateString()} role="gridcell" className="grid h-8 place-items-center">
                 <button
@@ -98,6 +110,7 @@ export function ClockCard() {
                   aria-label={[
                     format(day, { day: "numeric", month: "long" }),
                     count > 0 && `${count} to do`,
+                    dayEvents.length > 0 && (dayEvents.length === 1 ? "1 event" : `${dayEvents.length} events`),
                   ].filter(Boolean).join(", ")}
                   className={`relative grid size-7 place-items-center rounded-full transition-colors duration-100 ${
                     today ? "bg-accent text-on-accent font-semibold" : "hover:bg-tint/10"
@@ -107,8 +120,17 @@ export function ClockCard() {
                   onClick={() => setChosen(selected ? null : day)}
                 >
                   {day.getDate()}
-                  {count > 0 && (
-                    <span className={`absolute bottom-0.5 size-1 rounded-full ${today ? "bg-on-accent" : "bg-accent"}`} />
+                  {(count > 0 || colours.length > 0) && (
+                    <span className="absolute bottom-0.5 flex gap-[3px]">
+                      {count > 0 && <span className={`size-1 rounded-full ${today ? "bg-on-accent" : "bg-accent"}`} />}
+                      {colours.map((colour) => (
+                        <span
+                          key={colour}
+                          className={`size-1 rounded-full ${today ? "bg-on-accent" : ""}`}
+                          style={today ? undefined : { background: colourOf(colour) }}
+                        />
+                      ))}
+                    </span>
                   )}
                 </button>
               </div>
@@ -122,7 +144,7 @@ export function ClockCard() {
           ]}
         />
       </div>
-      <TodoList now={now} day={chosen} onShowAll={() => setChosen(null)} />
+      <TodoList now={now} day={chosen} events={eventDays.get(listed) ?? []} onShowAll={() => setChosen(null)} />
     </div>
   );
 }

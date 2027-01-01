@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::{
     applications::AppIdentity,
-    events,
+    calendar, events,
     island::Battery,
     platform::{
         mixer::Mixer,
@@ -235,6 +235,7 @@ pub fn refresh_network(app: &AppHandle) {
         *known = network;
         if reconnected {
             weather::reconnected(app);
+            calendar::reconnected(app);
         }
     }
 }

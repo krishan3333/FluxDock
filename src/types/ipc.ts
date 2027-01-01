@@ -101,6 +101,15 @@ export interface DockPreferences {
   temperatureUnit: "region" | "celsius" | "fahrenheit";
   /** Pages of the hub the user does not want. */
   hiddenTabs: HubTab[];
+  /** Asks LRCLIB for the words of what plays. Off until the user wants them. */
+  lyrics: boolean;
+  /** Shows the line being sung in the island, while `lyrics` is on. */
+  lyricsOnIsland: boolean;
+  /** Tells of events ten minutes before they begin. */
+  calendarReminders: boolean;
+  /** Assistants that were moved come first, in this order. */
+  assistantOrder: AssistantId[];
+  hiddenAssistants: AssistantId[];
 
   launcherButton: boolean;
   /** Applications that are open but not pinned. */
@@ -268,6 +277,10 @@ export interface Media {
   canToggle: boolean;
   canNext: boolean;
   canPrevious: boolean;
+  canSeek: boolean;
+  /** `null` for players that do not let others change it. */
+  shuffle: boolean | null;
+  repeat: Repeat | null;
   /** Correct at the moment it was sent. */
   positionMs: number;
   /** `null` for live streams and players that do not report it. */
@@ -275,7 +288,16 @@ export interface Media {
   rate: number;
 }
 
-export type MediaAction = "toggle" | "next" | "previous";
+export type Repeat = "off" | "track" | "list";
+
+export type MediaAction =
+  | "toggle"
+  | "next"
+  | "previous"
+  /** Milliseconds from the beginning. */
+  | { seek: number }
+  | { shuffle: boolean }
+  | { repeat: Repeat };
 
 export interface FocusTimer {
   phase: "idle" | "running" | "paused" | "finished";
@@ -550,3 +572,97 @@ export interface TrayApp {
 }
 
 export type TrayClick = "left" | "double" | "right";
+
+/** A program that plays something, or could go on to. */
+export interface MediaSource {
+  key: number;
+  name: string;
+  /** The application whose icon to show, if it is known. */
+  app: string | null;
+  playing: boolean;
+  /** The one the player shows. */
+  current: boolean;
+}
+
+export interface LyricsLine {
+  /** Milliseconds from the beginning. */
+  at: number;
+  /** Empty while nobody sings. */
+  text: string;
+}
+
+export interface Lyrics {
+  /** What they belong to, as it may have changed meanwhile. */
+  title: string;
+  artist: string;
+  /** Empty when there are none with times. */
+  lines: LyricsLine[];
+}
+
+export interface Note {
+  /** When it was begun, in milliseconds since 1970. */
+  id: number;
+  text: string;
+  changedAt: number;
+}
+
+export interface Notes {
+  /** The last written in first. */
+  notes: Note[];
+  /** Something the user should know about them. */
+  problem: string | null;
+}
+
+export type AssistantId =
+  | "chatGpt"
+  | "claude"
+  | "gemini"
+  | "copilot"
+  | "perplexity"
+  | "grok"
+  | "deepSeek"
+  | "mistral"
+  | "notebookLm"
+  | "poe"
+  | "qwen"
+  | "kimi"
+  | "metaAi"
+  | "huggingFace";
+
+/** A calendar the user follows. Its link stays in the backend. */
+export interface CalendarFeed {
+  id: number;
+  name: string;
+  /** An index into the colours of `utils/events.ts`. */
+  colour: number;
+  /** Where it comes from, such as `calendar.google.com`. */
+  site: string;
+  events: number;
+  /** Milliseconds since 1970; zero until it was read. */
+  updatedAt: number;
+  problem: string | null;
+}
+
+export interface CalendarFeeds {
+  calendars: CalendarFeed[];
+  problem: string | null;
+}
+
+/** Times are in minutes since 1970 on the user's own clock. */
+export interface CalendarEvent {
+  title: string;
+  start: number;
+  end: number;
+  allDay: boolean;
+  calendar: string;
+  colour: number;
+}
+
+/** What begins within ten minutes. */
+export interface SoonEvent {
+  title: string;
+  start: number;
+  colour: number;
+  /** How many others begin soon as well. */
+  more: number;
+}

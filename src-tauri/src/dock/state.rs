@@ -285,6 +285,14 @@ impl DockState {
         window.map(|window| window.window.handle)
     }
 
+    /// The open application whose program file has this name, in lower case.
+    pub fn app_with_file(&self, name: &str) -> Option<AppIdentity> {
+        let live = self.live();
+        let ends = |id: &str| id.rsplit('\\').next() == Some(name) && id.starts_with("exe:");
+        let window = live.windows.iter().find(|window| ends(&window.app.id));
+        window.map(|window| window.app.clone())
+    }
+
     /// Guards against the UI naming a window the dock does not list.
     pub fn check_window(&self, handle: i64) -> Result<()> {
         let live = self.live();

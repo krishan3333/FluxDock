@@ -84,13 +84,17 @@ The launcher also finds open windows, Windows settings and power commands. You c
 <details>
 <summary>Privacy, weather and notification settings</summary>
 
-Clipboard history, weather and Windows notifications are off by default.
+Clipboard history, weather, lyrics, calendars and Windows notifications are off by default.
 
 | Feature | What happens to your data |
 | --- | --- |
 | Clipboard | History stays in memory. Only pinned text is saved, encrypted for your Windows account. FluxDock skips items marked private by the copying app. |
 | Tasks and reminders | Stored locally and encrypted for your Windows account. Missed reminders appear after waking or reopening FluxDock. The reminder sound can play during fullscreen games. |
 | Weather | Choose a city in **Settings → Widgets**. [Open-Meteo](https://open-meteo.com/) receives the city search, rounded coordinates for forecasts and your IP address. Forecasts normally refresh every 30 minutes while visible. |
+| Lyrics | Off by default. [LRCLIB](https://lrclib.net/) receives the title and artist of what plays, videos included, and your IP address, once for each song while its words are on screen. They are kept in memory only. |
+| Calendars | Only the links you paste are asked, every 30 minutes, and their sites see your IP address. Links are saved encrypted for your Windows account. Events are kept in memory only. |
+| Notes | Stored locally and encrypted for your Windows account. |
+| Assistants | Open in your browser. A question you type goes into the address of the page, or to the clipboard for services that do not take one. |
 | Notifications | Enable them in Windows and **Settings → Widgets**. Previews stay in memory and are suppressed during games, fullscreen apps and Do not disturb. Delivery with real incoming notifications still needs testing. |
 
 Weather data by [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Place names by [GeoNames](https://www.geonames.org/).

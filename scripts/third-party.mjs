@@ -71,16 +71,42 @@ for (const item of all) {
   for (const text of found) users.set(text, [...(users.get(text) ?? []), item]);
 }
 
+/** Parts of its source code were adapted; those files say so at the top. */
+const PIXELPERCH = `MIT License
+
+Copyright (c) 2026 Rover1218
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.`;
+
 const line = "=".repeat(78);
 const label = ({ name, version, license }) => `${name} ${version} (${license ?? "see its repository"})`;
 const sections = [...users].map(
   ([text, items]) => `${line}\n${items.map(label).join("\n")}\n${line}\n\n${text}\n`,
 );
+const LOBE_ICONS = PIXELPERCH.replace(/^Copyright .*$/m, "Copyright (c) 2023 LobeHub");
 writeFileSync(
   join(root, "THIRD-PARTY-NOTICES.txt"),
   [
     "FluxDock includes the software listed here, under the licences that follow.\n" +
-      "All of it is unchanged. Its source code is at https://crates.io and https://www.npmjs.com.\n",
+      "All of it but PixelPerch is unchanged. Its source code is at https://crates.io and https://www.npmjs.com.\n",
+    `${line}\nPixelPerch (MIT), parts of which were adapted: https://github.com/Rover1218/PixelPerch\n${line}\n\n${PIXELPERCH}\n`,
+    `${line}\nLobe Icons (MIT), the logos of the assistants: https://github.com/lobehub/lobe-icons\nThe logos belong to their owners and only point to their services.\n${line}\n\n${LOBE_ICONS}\n`,
     ...sections,
     `${line}\nPublished without a licence file, under the licence named here\n${line}\n\n${silent.map(label).join("\n")}\n`,
   ].join("\n"),

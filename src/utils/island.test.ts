@@ -25,6 +25,9 @@ const media = (playing: boolean): Media => ({
   canToggle: true,
   canNext: true,
   canPrevious: true,
+  canSeek: true,
+  shuffle: null,
+  repeat: null,
   positionMs: 10_000,
   durationMs: 60_000,
   rate: 1,
@@ -75,6 +78,13 @@ describe("island priorities", () => {
     expect(mode({ ...off, reminding: false })).toBe("idle");
     expect(mode({ ...ongoing, reminding: false })).toBe("finished");
     expect(mode({ ...ongoing, expanded: true })).toBe("expanded");
+  });
+
+  it("tells of an event even with the island turned off", () => {
+    expect(mode({ glances: ["event"], media: media(true) })).toBe("event");
+    const off = { shows: { ...shows, enabled: false }, glances: ["event" as const] };
+    expect(mode(off)).toBe("event");
+    expect(mode({ ...off, reminding: true })).toBe("reminder");
   });
 
   it("prefers a running timer over paused music, then lets paused music go", () => {
