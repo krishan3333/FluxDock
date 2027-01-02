@@ -60,6 +60,7 @@
 # Local documentation, machine settings and generated output
 *.md
 !/README.md
+!/PRIVACY.md
 *.log
 *.zip
 .env*
